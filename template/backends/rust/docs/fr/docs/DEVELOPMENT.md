@@ -1,6 +1,6 @@
 # Développement
 
-Utiliser Node 24.22.1, pnpm 12.11.2, Rust 1.90 avec rustfmt/Clippy, une chaîne C, OpenSSL de
+Utiliser Node 24.22.1, pnpm 12.11.2, Rust 1.94.1 avec rustfmt/Clippy, une chaîne C, OpenSSL de
 développement et Docker. Copier soi-même `.env.example` vers `.env` et remplacer
 le secret avant `pnpm run setup`. Setup démarre PostgreSQL/Mailpit et applique les
 migrations locales avec `APP_ENV=development` et `DATABASE_FIXTURE_MODE=enabled`.

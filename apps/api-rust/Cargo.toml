@@ -2,7 +2,7 @@
 name = "webapp-api"
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.94.1"
 publish = false
 license = "MIT"
 
@@ -10,26 +10,26 @@ license = "MIT"
 fixtures = []
 
 [dependencies]
-better-auth = { git = "https://github.com/better-auth-rs/better-auth-rs", rev = "9f91cd7fdb8a5f73a9c69d5c56d363468a7dc281", default-features = false, features = ["axum", "seaorm2", "rustls"] }
-better-auth-core = { git = "https://github.com/better-auth-rs/better-auth-rs", rev = "9f91cd7fdb8a5f73a9c69d5c56d363468a7dc281" }
+better-auth = { git = "https://github.com/galadrimteam/better-auth-rs", rev = "b311f9721b493e5437157bae263816f365db2c1e", default-features = false, features = ["axum", "seaorm2", "rustls"] }
+better-auth-core = { git = "https://github.com/galadrimteam/better-auth-rs", rev = "b311f9721b493e5437157bae263816f365db2c1e" }
 async-trait = "0.1"
 argon2 = "0.5"
 axum = "0.8"
 chrono = "0.4"
 rand = "0.8"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = "1.0.157"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
 tower-http = { version = "0.6", features = ["cors"] }
-url = "2"
+url = "2.5.9"
 utoipa = "6"
-jsonwebtoken = { version = "11", default-features = false, features = ["rust_crypto"] }
+jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 sha1 = "0.10"
-lettre = { version = "=0.11.23", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls", "ring", "webpki-roots"] }
+lettre = { version = "=0.11.27", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls", "ring", "webpki-roots"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["json"] }
-sqlx = { version = "=0.8.6", default-features = false, features = ["runtime-tokio-rustls", "postgres", "migrate", "macros"] }
+sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "macros"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

@@ -23,16 +23,21 @@ PostgreSQL and Grafana use the recipes documented in `infra/images/`. The Rust
 release image retains glibc/OpenSSL and its non-root UID on a pinned Distroless
 Debian 13 base. Test migrations and readiness with
 `sh scripts/template-rust/image-check.sh` after building that image.
-These changes do not modify the CI workflows or publish images to a registry.
 
-Three Rust findings remain in the pinned better-auth-rs dependency chain:
+## Rust authentication dependencies
 
-- [RUSTSEC-2023-0071](https://rustsec.org/advisories/RUSTSEC-2023-0071.html):
-  rsa 0.9.10 has no patched compatible stable release.
-- [RUSTSEC-2026-0387](https://rustsec.org/advisories/RUSTSEC-2026-0387.html):
-  crypto-bigint 0.5.5 requires a dependency/API migration to reach the fix.
-- [RUSTSEC-2024-0449](https://rustsec.org/advisories/RUSTSEC-2024-0449.html):
-  unsafe-libyaml is unmaintained through serde_yaml.
+The [pinned Better Auth RS revision](https://github.com/galadrimteam/better-auth-rs/commit/b311f9721b493e5437157bae263816f365db2c1e)
+moves to `jsonwebtoken` 12 and `yaml_serde`. SQLx 0.9 and SeaORM 2 also remove
+the old `rsa` requirement from the optional MySQL driver in the lockfile.
+The application continues to use PostgreSQL. The lockfile resolves only
+[`rsa` 0.10.0](https://github.com/advisories/GHSA-c38w-74pg-36hr) and
+`crypto-bigint` 0.7.x, and no longer includes `unsafe-libyaml`.
 
-Replacing authentication or cryptography APIs needs a separate reviewed change.
-No advisory is ignored or dismissed by this update.
+Run `cargo audit` against the committed Rust lockfile and `pnpm audit` from the
+workspace root. RustSec flags [`chrono` as unmaintained](https://rustsec.org/advisories/RUSTSEC-2026-0543.html).
+Better Auth RS and SeaORM use it transitively. Check both dependency trees when
+a maintained replacement becomes available.
+
+When returning to upstream, inspect `Cargo.lock` for optional dependencies as
+well as the active tree. Run the authentication, migration, SDK and browser
+checks before changing the pin.

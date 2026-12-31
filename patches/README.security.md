@@ -1,11 +1,18 @@
 # Dependency security fixes
 
-Minimatch compatibility rechecked against official releases on 2026-11-12. Prefer a compatible published
-release over a local patch; keep the lockfile as the source of installed versions.
+Prefer compatible upstream releases. Keep the lockfile as the source of installed
+versions and remove an override when its consumers resolve patched releases.
 
-- `minimatch@11.0.4` replaces the backports for compatible consumers. The official
-  fix for [CVE-2026-118764](https://github.com/isaacs/minimatch/security/advisories/GHSA-g3hv-75wg-m249)
-  is available from 11.0.1. Overrides exclude legacy major versions.
+- The minimatch override upgrades consumers on majors 9 and 10 to 11.0.31.
+  Keep older consumers on their compatible majors. Check both
+  [minimatch](https://github.com/advisories/GHSA-p9q2-3w37-w9wr) and
+  [its glob matcher](https://github.com/advisories/GHSA-69rp-mmxg-f33g).
+- Orval and Redocly pin `js-yaml` 4.3.2. The patch override selects
+  [4.3.3](https://github.com/advisories/GHSA-2xrw-5p2q-h55j) independently of
+  the Swagger override on major 5.
+- The email renderer uses `htmlparser2` 8, which requires `domutils` 3.
+  Its override selects [4.1.2](https://github.com/advisories/GHSA-42h4-gpjh-8xhf).
+  Verify HTML and plain-text emails on Node 24 when updating this chain.
 - `eslint-plugin-import-x@4.18.1` includes the [upstream compatibility fix](https://github.com/un-ts/eslint-plugin-import-x/commit/72540485d12bea99039f30a636ace9ab8ce84ead) for minimatch 11.
   Its `no-internal-modules` rule now uses `Minimatch.match()` instead of the
   removed `makeRe()` export, so the scoped minimatch 10 override and backport

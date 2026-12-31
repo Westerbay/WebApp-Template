@@ -73,10 +73,11 @@ Valkey and Grafana integrations are not included in this backend.
 
 ## Authentication parity and dependency limits
 
-Better Auth RS is pinned to revision
-`9f91cd7fdb8a5f73a9c69d5c56d363468a7dc281` (`1.0.0-alpha.3`); retain `Cargo.lock`
-and use `--locked`. It remains an alpha dependency, not a security audit or a promise
-of compatibility with every Better Auth plugin.
+Use Rust 1.94.1 and keep `Cargo.lock` with `--locked`. The pinned
+[Better Auth RS fork](https://github.com/galadrimteam/better-auth-rs/commit/b311f9721b493e5437157bae263816f365db2c1e)
+applies the JWT 12 and YAML updates to the existing `1.0.0-alpha.3` revision.
+Return to upstream once it supports the patched dependencies and passes the
+same SDK, browser and migration checks.
 
 Public plugin adapters in `src/shared/infrastructure/auth/signup.rs` and `src/shared/infrastructure/auth/verification.rs` supply automatic
 verification mail, block unverified signin before session issuance, enforce strict
@@ -90,7 +91,7 @@ reverse proxy share its quota. Mail renders the same French/English subjects,
 actions and expiry text and drains background SMTP work on shutdown. Email requests
 remain non-enumerating. Delivery after a process crash is not guaranteed.
 
-The installed Better Auth 1.7.4 SDK and actual React frontend exercise signup,
+The installed Better Auth SDK and actual React frontend exercise signup,
 verification, signin, resend, reset/reuse, session revocation and logout in Chromium.
 The sample private `/api/users` contract preserves bounded cursor search. Utoipa
 exports application DTOs to frontend TypeScript and Orval-generated Zod validators
@@ -125,6 +126,6 @@ from other projects and native builds. Maintainer-only checks retain the tempora
 The tests exercise local HIBP/SMTP fixtures, not a real production provider or an
 existing account migration.
 
-Upstream references: [SQLx migrator](https://docs.rs/sqlx/0.8.6/sqlx/migrate/struct.Migrator.html),
-[email/password](https://github.com/better-auth-rs/better-auth-rs/blob/9f91cd7fdb8a5f73a9c69d5c56d363468a7dc281/crates/api/src/plugins/email_password.rs),
-[verification](https://github.com/better-auth-rs/better-auth-rs/blob/9f91cd7fdb8a5f73a9c69d5c56d363468a7dc281/crates/api/src/plugins/email_verification/token.rs).
+Upstream references: [SQLx migrator](https://docs.rs/sqlx/0.9.1/sqlx/migrate/struct.Migrator.html),
+[email/password](https://github.com/galadrimteam/better-auth-rs/blob/b311f9721b493e5437157bae263816f365db2c1e/crates/api/src/plugins/email_password.rs),
+[verification](https://github.com/galadrimteam/better-auth-rs/blob/b311f9721b493e5437157bae263816f365db2c1e/crates/api/src/plugins/email_verification/token.rs).

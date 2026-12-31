@@ -59,48 +59,61 @@ it.each(["staging", "production"] as const)(
   }
 )
 
-it("accepts padding entries with zero occurrences and protects reset passwords", async () => {
-  const fetch = vi.fn().mockResolvedValue(new Response(`${suffix}:0`))
-  vi.stubGlobal("fetch", fetch)
-  const auth = createTestAuth("production")
-  const result = await auth.api.signUpEmail({
-    body: { name: "Test", email: "test@example.test", password },
-  })
-  const context = await auth.$context
-  const originalAccount = await context.internalAdapter.findCredentialAccount(
-    result.user.id
-  )
-  await context.internalAdapter.createVerificationValue({
-    identifier: "reset-password:test-token",
-    value: result.user.id,
-    expiresAt: new Date(Date.now() + 60_000),
-  })
-  fetch.mockResolvedValue(new Response(`${suffix}:42`))
-  await expect(
-    auth.api.resetPassword({
-      body: { token: "test-token", newPassword: password },
+it.each([
+  {
+    reason: "a compromised password",
+    response: () => new Response(`${suffix}:42`),
+    error: { body: { code: "PASSWORD_COMPROMISED" } },
+    request: { body: { token: "test-token", newPassword: password } },
+  },
+  {
+    reason: "a provider outage",
+    response: () => new Response("", { status: 503 }),
+    error: { status: "INTERNAL_SERVER_ERROR" },
+    request: {
+      query: { token: "test-token" },
+      body: { newPassword: password },
+    },
+  },
+])(
+  "consumes the reset link after $reason without changing credentials",
+  async ({ response, error, request }) => {
+    // A zero occurrence count is padding. Each request gets a fresh response.
+    const fetch = vi
+      .fn()
+      .mockImplementation(() => Promise.resolve(new Response(`${suffix}:0`)))
+    vi.stubGlobal("fetch", fetch)
+    const auth = createTestAuth("production")
+    const { user } = await auth.api.signUpEmail({
+      body: { name: "Test", email: "test@example.test", password },
     })
-  ).rejects.toMatchObject({ body: { code: "PASSWORD_COMPROMISED" } })
-  expect(
-    await context.internalAdapter.findCredentialAccount(result.user.id)
-  ).toEqual(originalAccount)
-  await expect(
-    auth.api.resetPassword({
-      body: { token: "test-token", newPassword: password },
+    const { internalAdapter } = await auth.$context
+    const originalAccount = await internalAdapter.findCredentialAccount(user.id)
+    const createToken = (token: string) =>
+      internalAdapter.createVerificationValue({
+        identifier: `reset-password:${token}`,
+        value: user.id,
+        expiresAt: new Date(Date.now() + 60_000),
+      })
+    await createToken("test-token")
+    fetch.mockResolvedValueOnce(response())
+    await expect(auth.api.resetPassword(request)).rejects.toMatchObject(error)
+    await expect(auth.api.resetPassword(request)).rejects.toMatchObject({
+      body: { code: "INVALID_TOKEN" },
     })
-  ).rejects.toMatchObject({ body: { code: "INVALID_TOKEN" } })
-  await context.internalAdapter.createVerificationValue({
-    identifier: "reset-password:fresh-token",
-    value: result.user.id,
-    expiresAt: new Date(Date.now() + 60_000),
-  })
-  fetch.mockResolvedValue(new Response(`${suffix}:0`))
-  await expect(
-    auth.api.resetPassword({
-      body: { token: "fresh-token", newPassword: password },
-    })
-  ).resolves.toMatchObject({ status: true })
-})
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(await internalAdapter.findCredentialAccount(user.id)).toEqual(
+      originalAccount
+    )
+
+    await createToken("fresh-token")
+    await expect(
+      auth.api.resetPassword({
+        body: { token: "fresh-token", newPassword: password },
+      })
+    ).resolves.toMatchObject({ status: true })
+  }
+)
 
 it("refuses password creation when the provider is unavailable", async () => {
   vi.stubGlobal(

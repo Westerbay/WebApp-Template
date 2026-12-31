@@ -41,7 +41,7 @@ impl AuthPlugin<AppSchema> for StrictEmailVerification {
             validation.validate_exp = false;
             if let Ok(decoded) = decode::<Expiration>(
                 token,
-                &DecodingKey::from_secret(ctx.config.secret.as_bytes()),
+                &DecodingKey::from_secret(ctx.config.secret.as_bytes())?,
                 &validation,
             ) && decoded.claims.exp <= chrono::Utc::now().timestamp()
             {
