@@ -1,6 +1,6 @@
 # Development
 
-Use Node 24.22.1, pnpm 12.11.2, Rust 1.90 with Clippy/rustfmt, OpenSSL development headers,
+Use Node 24.22.1, pnpm 12.11.2, Rust 1.94.1 with Clippy/rustfmt, OpenSSL development headers,
 a C toolchain and Docker. Copy `.env.example` yourself and replace the placeholder
 secret before `pnpm run setup`. Setup starts local PostgreSQL/Mailpit and runs the
 explicit local migration command; it requires `APP_ENV=development` and

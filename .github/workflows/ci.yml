@@ -125,7 +125,7 @@ jobs:
           java-version: "17"
       - name: Install Rust
         if: hashFiles('apps/api-rust/Cargo.toml') != ''
-        run: rustup toolchain install 1.90 --profile minimal && rustup default 1.90
+        run: rustup toolchain install 1.94.1 --profile minimal && rustup default 1.94.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: hashFiles('apps/api-rust/Cargo.toml') != ''
         with:

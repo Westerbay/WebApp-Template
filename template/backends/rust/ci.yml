@@ -55,7 +55,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Install Rust
-        run: rustup toolchain install 1.90 --profile minimal --component rustfmt --component clippy && rustup default 1.90
+        run: rustup toolchain install 1.94.1 --profile minimal --component rustfmt --component clippy && rustup default 1.94.1
       - run: pnpm check
       - run: pnpm test:integration
       - run: sh scripts/rust/runtime-check.sh

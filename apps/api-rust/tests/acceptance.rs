@@ -23,7 +23,7 @@ async fn verification_token_must_be_rejected_at_its_expiry_boundary() {
     let token = jsonwebtoken::encode(
         &jsonwebtoken::Header::default(),
         &json!({"email":"expiry@example.test", "iat":now - 86400, "exp":now}),
-        &jsonwebtoken::EncodingKey::from_secret(app.auth.config().secret.as_bytes()),
+        &jsonwebtoken::EncodingKey::from_secret(app.auth.config().secret.as_bytes()).unwrap(),
     )
     .unwrap();
     let request = Request::builder()
@@ -83,7 +83,7 @@ async fn expired_verification_cannot_redirect_to_an_untrusted_origin() {
     let token = jsonwebtoken::encode(
         &jsonwebtoken::Header::default(),
         &json!({"email":"expiry@example.test","exp":now,"iat":now-86400}),
-        &jsonwebtoken::EncodingKey::from_secret(app.auth.config().secret.as_bytes()),
+        &jsonwebtoken::EncodingKey::from_secret(app.auth.config().secret.as_bytes()).unwrap(),
     )
     .unwrap();
     for callback in ["https://evil.test/", "//evil.test/path"] {
