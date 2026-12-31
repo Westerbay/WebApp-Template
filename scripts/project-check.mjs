@@ -2,6 +2,8 @@ import { readdir, readFile } from "node:fs/promises"
 import { join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { componentViolations } from "./quality/components.mjs"
+
 const root = fileURLToPath(new URL("../", import.meta.url))
 
 async function filesUnder(directory) {
@@ -47,12 +49,15 @@ const activeFiles = []
 for (const directory of sourceDirectories) {
   try {
     activeFiles.push(...(await filesUnder(directory)))
-  } catch {
+  } catch (error) {
     // A package may contain only configuration files.
+    if (error.code !== "ENOENT" || error.path !== directory) throw error
   }
 }
 for (const file of activeFiles) {
   const content = await readFile(file, "utf8")
+  if (file.endsWith(".tsx"))
+    failures.push(...componentViolations(relative(root, file), content))
   if (/\b(?:Elysia|Eden|Bun)\b|["']elysia["']|@elysiajs/.test(content)) {
     failures.push(`retired technology reference: ${relative(root, file)}`)
   }
@@ -141,5 +146,7 @@ if (failures.length > 0) {
   console.error(failures.join("\n"))
   process.exitCode = 1
 } else {
-  console.log("Project metadata and infrastructure pins checked")
+  console.log(
+    "Project metadata, TSX components and infrastructure pins checked"
+  )
 }

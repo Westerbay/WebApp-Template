@@ -1,6 +1,6 @@
-import { useMemo } from "react"
+import { useId, useMemo } from "react"
 import { getCoreRowModel, useReactTable } from "@tanstack/react-table"
-import { getUsersColumns } from "../components/users-table.columns"
+import { getUsersColumns } from "../lib/users-columns"
 import { useUsersPagination } from "./use-users-pagination"
 import type { CurrentUser } from "@/lib/api/contracts"
 
@@ -12,17 +12,33 @@ function getUserRowId(user: CurrentUser) {
 }
 
 export function useUsersTable() {
-  const { pageIndex, pageSize, pageCount, ...pagination } = useUsersPagination()
+  const titleId = useId()
+  const { query, search, error, pagination, tableState, knownPageCount } =
+    useUsersPagination()
+  const rows = query.data?.pages[tableState.pageIndex]?.items
   const columns = useMemo(getUsersColumns, [])
   const table = useReactTable({
-    data: pagination.query.data?.pages[pageIndex]?.items ?? emptyUsers,
+    data: rows ?? emptyUsers,
     columns,
     getCoreRowModel: getCoreRowModel(),
     getRowId: getUserRowId,
     manualPagination: true,
-    // Cursor navigation does not know the total number of pages in advance.
-    pageCount: pagination.query.hasNextPage ? UNKNOWN_PAGE_COUNT : pageCount,
-    state: { pagination: { pageIndex, pageSize } },
+    pageCount: knownPageCount ?? UNKNOWN_PAGE_COUNT,
+    state: { pagination: tableState },
   })
-  return { ...pagination, table }
+  return {
+    titleId,
+    search,
+    error,
+    isLoading: query.isPending,
+    pagination: rows ? pagination : null,
+    content: rows
+      ? {
+          headerGroups: table.getHeaderGroups(),
+          rows: table.getRowModel().rows,
+          columnCount: table.getVisibleLeafColumns().length,
+          pending: query.isFetching,
+        }
+      : null,
+  }
 }

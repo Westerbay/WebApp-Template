@@ -1,13 +1,28 @@
 import { expect, it } from "vitest"
-import {
-  signUpSchema,
-  resetPasswordSchema,
-} from "@/features/auth/schemas/auth-form"
-import { getPasswordStrength } from "@/features/auth/password-strength"
+import { signUpSchema } from "@/features/auth/sign-up/schemas/sign-up.schema"
+import { resetPasswordSchema } from "@/features/auth/password-reset/schemas/reset-password.schema"
+import { getPasswordStrength } from "@/features/auth/shared/lib/password-strength"
+import { describeAuthField } from "@/features/auth/shared/lib/field-description"
 import {
   password_min_length,
   password_max_length,
 } from "@workspace/i18n/messages"
+
+it("announces the password length rule once and keeps the strength description", () => {
+  const field = {
+    inputId: "password",
+    value: "short",
+    isPassword: true,
+    showStrength: true,
+  }
+  const hint = describeAuthField({ ...field, errors: [] })
+  expect(hint.describedBy).toBe("password-help password-strength")
+  const message = password_min_length({ min: 8 })
+  const invalid = describeAuthField({ ...field, errors: [{ message }] })
+  expect(invalid.help).toBeUndefined()
+  expect(invalid.fieldErrors).toEqual([{ message }])
+  expect(invalid.describedBy).toBe("password-strength password-error")
+})
 
 it("distinguishes minimum and maximum errors without trimming passwords", () => {
   const parse = (password: string) =>

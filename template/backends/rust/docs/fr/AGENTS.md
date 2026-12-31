@@ -13,10 +13,30 @@ migration plutôt que modifier une version appliquée ; aucun DDL automatique au
 Vérifier le diff et les documents pertinents. Pour l'auth : `pnpm check`,
 `pnpm test:integration`, `pnpm test:e2e`. Respecter `docs/DESIGN.md` pour l'interface.
 
-Garder les modules métier indépendants. Les DTO communs appartiennent à `contracts/`.
-Infrastructure et configuration n'importent ni les fonctionnalités ni leurs racines.
-Assembler dans `app.rs`, `bootstrap.rs`, `cli/` et `openapi/` ; garder `main.rs` minimal.
-La configuration valide les valeurs ; l'infrastructure possède connexions et transports.
+## Organisation des modules
+
+Garder les modules de l’API indépendants. Placer les règles d’accès et erreurs
+métier typées dans `domain/`, les cas d’usage et leurs ports dans `application/`,
+les entrées-sorties concrètes dans `infrastructure.rs` et la traduction HTTP dans
+`presentation/`. Assembler les adaptateurs à l’enregistrement du module et dans
+`bootstrap/`. Réserver `shared/` aux règles et outils communs. Distinguer une
+indisponibilité d’un refus d’accès. Garder les causes techniques hors des DTO publics.
+
+Dans `apps/web/src`, assembler les fonctionnalités dans `app/` et déclarer les
+routes dans `routes/`. Regrouper les parcours dans `features/<nom>/`, les fonctions
+pures dans le `lib/` local, l’état React et les actions dans `hooks/`, les lectures
+dans `queries/` et les écritures dans `mutations/`. Relier les hooks aux vues par
+des conteneurs et des props typées. Définir un composant par fichier TSX, y compris
+dans `packages/ui`. Préserver les exports publics du package.
+
+Après un déplacement, exécuter `pnpm project:check` et vérifier le comportement
+existant aux points d’entrée publics. Tester les échecs, les droits et l’invalidation
+du cache.
+
+Dans la crate, utiliser `application/use_cases/` et `application/ports.rs`.
+Lancer `cargo test --locked --test architecture` depuis `apps/api` pour vérifier
+les dépendances du domaine et des cas d’usage. Conserver les DTO HTTP communs
+dans `contracts/` et l’assemblage des routes dans `bootstrap/app.rs`.
 
 Exécuter `pnpm size:check` après une extraction. Plus de 300 lignes de code par
 fichier déclenche un avertissement ; plus de 500 fait échouer le contrôle.

@@ -138,7 +138,7 @@ export async function prepareRustTemplate(source, selected, plan) {
     "project:check":
       "pnpm size:check && pnpm tooling:test && pnpm boundaries:check && node scripts/project-check.mjs",
     "tooling:test":
-      "pnpm boundaries:test && node --test scripts/test/source-size.test.mjs",
+      "pnpm boundaries:test && node --test scripts/test/source-size.test.mjs scripts/test/components.test.mjs",
     "docker:build": "docker build -t webapp-api:local apps/api",
     "api:check":
       "node scripts/rust/check-assets.mjs && node scripts/api-contract.mjs check",

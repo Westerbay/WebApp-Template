@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query"
 import { afterEach, expect, it, vi } from "vitest"
 import { ZodError } from "zod"
 import { usersQueryOptions } from "@/features/users/queries/users.queries"
-import { cursorInfiniteQueryOptions } from "@/lib/query/use-cursor-infinite-query"
+import { cursorInfiniteQueryOptions } from "@/hooks/use-cursor-infinite-query"
 
 const { getUsers } = vi.hoisted(() => ({ getUsers: vi.fn() }))
 vi.mock("@/lib/api/client", () => ({ apiClient: { GET: getUsers } }))

@@ -1,99 +1,62 @@
-import { useState } from "react"
 import { usersTableConfig } from "../users.config"
 import { usersQueryOptions } from "../queries/users.queries"
-import { useCursorInfiniteQuery } from "@/lib/query/use-cursor-infinite-query"
-import { useDebouncedValue } from "@/lib/hooks/use-debounced-value"
-import type { ChangeEvent } from "react"
-
-interface UsersNavigation {
-  search: string
-  pageIndex: number
-}
+import { getUsersPagination } from "../lib/users-pagination"
+import { useCursorInfiniteQuery } from "@/hooks/use-cursor-infinite-query"
+import { useUsersSearch } from "./use-users-search"
 
 export function useUsersPagination() {
-  const pageSize = usersTableConfig.pageSize
-  const [search, setSearch] = useState("")
-  const debouncedSearch = useDebouncedValue(
-    search.trim(),
-    usersTableConfig.searchDebounceMs
-  )
-  const searchPending = search.trim() !== debouncedSearch
+  const { search, appliedSearch, requestedIndex, goToPage } = useUsersSearch()
+  const { pageSize } = usersTableConfig
   const query = useCursorInfiniteQuery(
-    usersQueryOptions(pageSize, debouncedSearch)
+    usersQueryOptions(pageSize, appliedSearch)
   )
-  const [navigation, setNavigation] = useState<UsersNavigation>({
-    search: debouncedSearch,
-    pageIndex: 0,
-  })
-  const requestedPageIndex =
-    navigation.search === debouncedSearch ? navigation.pageIndex : 0
-  const pages = query.data?.pages
-  const pageCount = pages?.length ?? 0
-  const pageIndex = Math.min(requestedPageIndex, Math.max(0, pageCount - 1))
-  const hasCachedNextPage = pageIndex + 1 < pageCount
-  const canGoPrevious = pageIndex > 0 && !query.isFetching && !searchPending
-  const canGoNext =
-    (hasCachedNextPage || query.hasNextPage) &&
-    !query.isFetching &&
-    !searchPending
+  const pageCount = query.data?.pages.length ?? 0
+  const pending = query.isFetching || search.pending
+  const { pageIndex, hasCachedNextPage, canGoPrevious, canGoNext } =
+    getUsersPagination({
+      requestedIndex,
+      pageCount,
+      hasNextPage: query.hasNextPage,
+      pending,
+    })
 
-  const handleSearchChange = (event: ChangeEvent<HTMLInputElement>) => {
-    setSearch(event.target.value)
-    setNavigation({ search: event.target.value.trim(), pageIndex: 0 })
+  function onPreviousPage() {
+    if (canGoPrevious) goToPage(pageIndex - 1)
   }
 
-  const setPageIndex = (nextPageIndex: number) => {
-    const updateNavigation = (current: UsersNavigation) => {
-      if (current.search !== debouncedSearch) return current
-      return { search: debouncedSearch, pageIndex: nextPageIndex }
-    }
-    setNavigation(updateNavigation)
-  }
-
-  const handlePreviousPage = () => {
-    if (!canGoPrevious) return
-    setPageIndex(pageIndex - 1)
-  }
-
-  const loadNextPage = async (nextPageIndex: number) => {
+  async function loadNextPage() {
     const result = await query.fetchNextPage()
-    if (!result.isError && (result.data?.pages.length ?? 0) > nextPageIndex) {
-      setPageIndex(nextPageIndex)
+    if (!result.isError && (result.data?.pages.length ?? 0) > pageCount) {
+      goToPage(pageCount)
     }
   }
 
-  const handleNextPage = async () => {
+  async function onNextPage() {
     if (!canGoNext) return
-    const nextPageIndex = pageIndex + 1
-    if (hasCachedNextPage) {
-      setPageIndex(nextPageIndex)
-      return
-    }
-    await loadNextPage(nextPageIndex)
+    if (hasCachedNextPage) return goToPage(pageIndex + 1)
+    await loadNextPage()
   }
 
-  const handleRetry = async () => {
-    if (query.isFetching || searchPending) return
-    if (query.isFetchNextPageError) {
-      await loadNextPage(pageCount)
-      return
-    }
+  async function onRetry() {
+    if (pending) return
+    // Retry the failed cursor even after navigating to an earlier cached page.
+    if (query.isFetchNextPageError) return loadNextPage()
     await query.refetch()
   }
 
   return {
-    query,
     search,
-    searchPending,
-    handleSearchChange,
-    pageIndex,
-    pageSize,
-    pageCount,
-    pageNumber: pageIndex + 1,
-    canGoPrevious,
-    canGoNext,
-    handlePreviousPage,
-    handleNextPage,
-    handleRetry,
+    error: query.isError ? { pending, onRetry } : null,
+    query,
+    tableState: { pageIndex, pageSize },
+    knownPageCount: query.hasNextPage ? undefined : pageCount,
+    pagination: {
+      pageNumber: pageIndex + 1,
+      canGoPrevious,
+      canGoNext,
+      onPreviousPage,
+      onNextPage,
+      loadingNextPage: query.isFetchingNextPage,
+    },
   }
 }

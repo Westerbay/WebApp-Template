@@ -6,6 +6,7 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  realpath,
   rm,
   access,
   cp,
@@ -297,7 +298,7 @@ test("rejects a newly added document without a French translation before creatin
   const output = join(temporary, "output")
   await assert.rejects(generateFixture({ output, profile: "fr" }), {
     code: "ENOENT",
-    path: join(fixture, "template/locales/fr/docs/NEW.md"),
+    path: join(await realpath(fixture), "template/locales/fr/docs/NEW.md"),
   })
   await assert.rejects(access(output), { code: "ENOENT" })
 })

@@ -1,99 +1,6 @@
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
 import { test } from "node:test"
-import { fileURLToPath } from "node:url"
-import config from "../../packages/config/dependency-cruiser.mjs"
-import tsConfig from "../tsconfig.boundaries.json" with { type: "json" }
-
-const cli = fileURLToPath(
-  new URL(
-    "../../node_modules/dependency-cruiser/bin/dependency-cruiser.mjs",
-    import.meta.url
-  )
-)
-
-async function checkBoundaries(t, files) {
-  const directory = await mkdtemp(join(tmpdir(), "template-boundaries-"))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const sources = {
-    "package.json": JSON.stringify({ type: "module" }),
-    "apps/web/tsconfig.json": JSON.stringify({
-      include: ["../../**/*.ts"],
-      compilerOptions: {
-        paths: {
-          "@/*": ["./src/*"],
-          "@server/*": ["../api/src/*"],
-          "@workspace/database": ["../../packages/database/src/index.ts"],
-        },
-      },
-    }),
-    "scripts/tsconfig.boundaries.json": JSON.stringify(tsConfig),
-    "boundaries.json": JSON.stringify({
-      ...config,
-      options: {
-        ...config.options,
-        tsConfig: {
-          fileName: join(directory, "scripts/tsconfig.boundaries.json"),
-        },
-      },
-    }),
-    "packages/database/src/index.ts": "export interface User { id: string }\n",
-    "packages/contracts/src/identity.ts":
-      "export interface Identity { id: string }\n",
-    ...files,
-  }
-  for (const [path, content] of Object.entries(sources)) {
-    const target = join(directory, path)
-    await mkdir(dirname(target), { recursive: true })
-    await writeFile(target, content)
-  }
-  const result = spawnSync(
-    process.execPath,
-    [
-      cli,
-      "--config",
-      "boundaries.json",
-      "--output-type",
-      "json",
-      "apps",
-      "packages",
-    ],
-    {
-      cwd: directory,
-      encoding: "utf8",
-    }
-  )
-  if (result.error) throw result.error
-  assert.ok(result.stdout, result.stderr)
-  const report = JSON.parse(result.stdout)
-  assert.ok(report.summary, result.stderr)
-  assert.equal(result.status, 0, result.stderr)
-  // JSON reports are informational; the CI command uses the error reporter.
-  const validation = spawnSync(
-    process.execPath,
-    [
-      cli,
-      "--config",
-      "boundaries.json",
-      "--output-type",
-      "err",
-      "apps",
-      "packages",
-    ],
-    { cwd: directory, encoding: "utf8" }
-  )
-  if (validation.error) throw validation.error
-  assert.equal(validation.signal, null, validation.stderr)
-  assert.equal(
-    validation.status === 0,
-    report.summary.error === 0,
-    validation.stderr
-  )
-  return report.summary.violations
-}
+import { checkBoundaries } from "./check-boundaries.mjs"
 
 test("rejects server dependencies through relative, dynamic, aliased and type imports", async (t) => {
   const violations = await checkBoundaries(t, {
@@ -122,8 +29,8 @@ test("protects the named NestJS source backend", async (t) => {
   const source = `apps/${backend}/src`
   const violations = await checkBoundaries(t, {
     [`${source}/modules/users/model.ts`]: "export const user = 1\n",
-    [`${source}/infrastructure/coupled.ts`]:
-      'export { user } from "../modules/users/model.js"\n',
+    [`${source}/shared/infrastructure/coupled.ts`]:
+      'export { user } from "../../modules/users/model.js"\n',
     "apps/web/src/coupled.ts": `export { user } from "../../${backend}/src/modules/users/model.js"\n`,
   })
   assert.deepEqual(violations.map(({ rule }) => rule.name).sort(), [
@@ -221,12 +128,12 @@ test("rejects cross-feature dependencies without listing feature names", async (
 test("rejects composition dependencies from shared libraries and features", async (t) => {
   const violations = await checkBoundaries(t, {
     "apps/web/src/routes/page.ts": "export const page = 1\n",
-    "apps/web/src/components/shell.ts": "export const shell = 1\n",
+    "apps/web/src/app/components/shell.ts": "export const shell = 1\n",
     "apps/web/src/features/catalog/model.ts": "export const product = 1\n",
     "apps/web/src/lib/coupled.ts":
-      'export { product } from "@/features/catalog/model"\nexport { shell } from "@/components/shell"\n',
+      'export { product } from "@/features/catalog/model"\nexport { shell } from "@/app/components/shell"\n',
     "apps/web/src/features/catalog/coupled.ts":
-      'export { page } from "@/routes/page"\nexport { shell } from "@/components/shell"\n',
+      'export { page } from "@/routes/page"\nexport { shell } from "@/app/components/shell"\n',
   })
   assert.equal(
     violations.filter(({ rule }) => rule.name === "web-lib-no-composition")
@@ -250,7 +157,7 @@ test("allows page composition, feature-local imports and shared mechanisms", asy
     "apps/web/src/features/checkout/view.ts": "export const checkout = 1\n",
     "apps/web/src/routes/home.ts":
       'export * from "@/features/catalog/view"\nexport * from "@/features/checkout/view"\n',
-    "apps/web/src/components/header.ts":
+    "apps/web/src/app/components/header.ts":
       'export * from "@/features/catalog/view"\n',
   })
   assert.deepEqual(violations, [])
@@ -280,16 +187,16 @@ test("rejects API cross-module dependencies for newly introduced modules", async
 test("rejects API support imports of modules and upward imports of composition", async (t) => {
   const violations = await checkBoundaries(t, {
     "apps/api/src/modules/catalog/model.ts": "export const product = 1\n",
-    "apps/api/src/app.ts": "export const app = 1\n",
-    "apps/api/src/bootstrap.ts": "export const start = 1\n",
+    "apps/api/src/bootstrap/create-app.ts": "export const app = 1\n",
+    "apps/api/src/bootstrap/server.ts": "export const start = 1\n",
     "apps/api/src/index.ts": "export const main = 1\n",
     "apps/api/src/openapi/document.ts": "export const document = 1\n",
-    "apps/api/src/infrastructure/coupled.ts":
-      'export { product } from "../modules/catalog/model.js"\nexport { start } from "../bootstrap.js"\n',
+    "apps/api/src/shared/infrastructure/coupled.ts":
+      'export { product } from "../../modules/catalog/model.js"\nexport { start } from "../../bootstrap/server.js"\n',
     "apps/api/src/config/coupled.ts":
       'export { product } from "../modules/catalog/model.js"\nexport { main } from "../index.js"\n',
     "apps/api/src/modules/catalog/coupled.ts":
-      'export { app } from "../../app.js"\nexport { document } from "../../openapi/document.js"\n',
+      'export { app } from "../../bootstrap/create-app.js"\nexport { document } from "../../openapi/document.js"\n',
   })
   assert.equal(
     violations.filter(({ rule }) => rule.name === "api-support-no-modules")
@@ -307,18 +214,79 @@ test("rejects API support imports of modules and upward imports of composition",
 test("allows API composition, local module code and persistence adapters", async (t) => {
   const violations = await checkBoundaries(t, {
     "apps/api/src/config/options.ts": "export const options = 1\n",
-    "apps/api/src/infrastructure/helper.ts":
-      'export { options } from "../config/options.js"\n',
+    "apps/api/src/shared/infrastructure/helper.ts":
+      'export { options } from "../../config/options.js"\n',
     "apps/api/src/modules/catalog/model.ts":
       'export type { User } from "../../../../../packages/database/src/index.js"\n',
     "apps/api/src/modules/catalog/controller.ts":
-      'export type { User } from "./model.js"\nexport { options } from "../../infrastructure/helper.js"\n',
+      'export type { User } from "./model.js"\nexport { options } from "../../shared/infrastructure/helper.js"\n',
     "apps/api/src/modules/orders/controller.ts": "export const orders = 1\n",
-    "apps/api/src/app.ts":
-      'export * from "./modules/catalog/controller.js"\nexport * from "./modules/orders/controller.js"\n',
-    "apps/api/src/openapi/generate.ts": 'export * from "../app.js"\n',
-    "apps/api/src/bootstrap.ts": 'export * from "./app.js"\n',
-    "apps/api/src/index.ts": 'export * from "./bootstrap.js"\n',
+    "apps/api/src/bootstrap/create-app.ts":
+      'export * from "../modules/catalog/controller.js"\nexport * from "../modules/orders/controller.js"\n',
+    "apps/api/src/openapi/generate.ts":
+      'export * from "../bootstrap/create-app.js"\n',
+    "apps/api/src/bootstrap/server.ts": 'export * from "./create-app.js"\n',
+    "apps/api/src/index.ts": 'export * from "./bootstrap/server.js"\n',
   })
   assert.deepEqual(violations, [])
+})
+
+test("keeps the domain and application independent of HTTP, SQL and composition", async (t) => {
+  const source = "apps/api/src"
+  const users = `${source}/modules/users`
+  const violations = await checkBoundaries(t, {
+    [`${source}/shared/domain/session.ts`]: "export type Session = string",
+    [`${source}/shared/application/page.ts`]: "export type Page = number",
+    [`${users}/domain/access.ts`]:
+      'export type { Session } from "../../../shared/domain/session.js"\nexport type { Page } from "../../../shared/application/page.js"',
+    [`${users}/application/reader.ts`]:
+      'export type { Session } from "../domain/access.js"\nexport type { Page } from "../../../shared/application/page.js"',
+    [`${users}/infrastructure/sql.ts`]:
+      'export type { Session } from "../application/reader.js"',
+    [`${users}/infrastructure/leak.ts`]:
+      'export * from "../presentation/controller.js"',
+    [`${source}/shared/infrastructure/storage.ts`]: "export const storage = 1",
+    [`${users}/presentation/leak.ts`]:
+      'export * from "../../../shared/infrastructure/storage.js"',
+    [`${users}/application/leak.ts`]:
+      'import type { User } from "@workspace/database"\nexport type Row = User\nvoid import("../infrastructure/sql.js")\nvoid import("node:http")',
+    [`${users}/presentation/controller.ts`]:
+      'export type { Session } from "../infrastructure/sql.js"',
+    [`${source}/bootstrap/server.ts`]: "export const app = 1",
+    [`${source}/shared/infrastructure/leak.ts`]:
+      'export * from "../../bootstrap/server.js"\nexport * from "../../modules/users/domain/access.js"',
+  })
+  assert.deepEqual(violations.map(({ rule }) => rule.name).sort(), [
+    "api-application-inward",
+    "api-application-inward",
+    "api-application-inward",
+    "api-domain-inward",
+    "api-infrastructure-no-presentation",
+    "api-no-composition-dependencies",
+    "api-presentation-no-adapters",
+    "api-presentation-no-adapters",
+    "api-support-no-modules",
+  ])
+})
+
+test("keeps views away from data fetching and shared hooks away from app state", async (t) => {
+  const violations = await checkBoundaries(t, {
+    "apps/web/src/app/layouts/shell.ts": "export const shell = 1",
+    "apps/web/src/lib/api/client.ts": "export const apiClient = 1",
+    "apps/web/src/hooks/use-request.ts": 'export * from "@/app/layouts/shell"',
+    "apps/web/src/features/users/queries/users.ts":
+      'export * from "@/lib/api/client"',
+    "apps/web/src/features/users/users.view.tsx":
+      'export * from "@/lib/api/client"\nvoid import("./queries/users")',
+    "apps/web/src/features/users/components/row.tsx":
+      'export * from "@/app/layouts/shell"',
+    "apps/web/src/features/users/users.container.tsx":
+      'export * from "./queries/users"',
+  })
+  assert.deepEqual(violations.map(({ rule }) => rule.name).sort(), [
+    "web-features-no-composition",
+    "web-lib-no-composition",
+    "web-view-no-data-access",
+    "web-view-no-data-access",
+  ])
 })

@@ -1,12 +1,10 @@
 import { onlineManager, QueryClient } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import {
-  emailRequestMutationOptions,
-  resetPasswordMutationOptions,
-  signInMutationOptions,
-  signOutMutationOptions,
-  signUpMutationOptions,
-} from "@/features/auth/mutations/auth.mutations"
+import { emailRequestMutationOptions } from "@/features/auth/shared/mutations/email-request.mutation"
+import { resetPasswordMutationOptions } from "@/features/auth/password-reset/mutations/reset-password.mutation"
+import { signInMutationOptions } from "@/features/auth/sign-in/mutations/sign-in.mutation"
+import { signOutMutationOptions } from "@/features/auth/session/mutations/sign-out.mutation"
+import { signUpMutationOptions } from "@/features/auth/sign-up/mutations/sign-up.mutation"
 
 const auth = vi.hoisted(() => ({
   signIn: { email: vi.fn() },
