@@ -62,7 +62,9 @@ describe("seed registry execution", () => {
     ).rejects.toThrow("collision")
     expect(mutate).not.toHaveBeenCalled()
   })
+})
 
+describe("seed registry validation", () => {
   it("rejects unknown, empty, and duplicate registered scenarios", async () => {
     await expect(
       runSeedCommand(

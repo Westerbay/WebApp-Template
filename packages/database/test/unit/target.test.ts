@@ -11,36 +11,35 @@ const developmentTarget = {
     "postgresql://webapp_template:webapp_template_dev@127.0.0.1:5433/webapp_template",
 }
 
-describe("database target verification", () => {
-  it.each([
-    {
-      ...developmentTarget,
-      APP_ENV: "production",
-    },
-    {
-      ...developmentTarget,
-      DATABASE_URL:
-        "postgresql://user:secret@database.example.com/webapp_template",
-    },
-    {
-      ...developmentTarget,
-      DATABASE_URL:
-        "postgresql://webapp_template:local-only@127.0.0.1:5433/another_database",
-    },
-    {
-      ...developmentTarget,
-      DATABASE_URL:
-        "postgresql://webapp_template:wrong@127.0.0.1:5433/webapp_template",
-    },
-    {
-      ...developmentTarget,
-      DATABASE_URL:
-        "postgresql://webapp_template:webapp_template_dev@127.0.0.1:5432/webapp_template",
-    },
-  ])("refuses a migration target before a connection is opened", (source) => {
-    expect(() => verifyDatabaseTarget(source, "migrate")).toThrow(
-      "Refusing database operation"
-    )
+const unsafeTargets = [
+  { reason: "production environment", APP_ENV: "production" },
+  {
+    reason: "remote host",
+    DATABASE_URL:
+      "postgresql://user:secret@database.example.com/webapp_template",
+  },
+  {
+    reason: "unexpected database",
+    DATABASE_URL:
+      "postgresql://webapp_template:local-only@127.0.0.1:5433/another_database",
+  },
+  {
+    reason: "wrong credentials",
+    DATABASE_URL:
+      "postgresql://webapp_template:wrong@127.0.0.1:5433/webapp_template",
+  },
+  {
+    reason: "unexpected port",
+    DATABASE_URL:
+      "postgresql://webapp_template:webapp_template_dev@127.0.0.1:5432/webapp_template",
+  },
+]
+
+describe("migration target verification", () => {
+  it.each(unsafeTargets)("refuses a migration with $reason", (target) => {
+    expect(() =>
+      verifyDatabaseTarget({ ...developmentTarget, ...target }, "migrate")
+    ).toThrow("Refusing database operation")
   })
 
   it("accepts the expected loopback development database for migrations", () => {
@@ -70,7 +69,9 @@ describe("database target verification", () => {
       )
     ).toThrow("Refusing database operation")
   })
+})
 
+describe("seed target verification", () => {
   it("requires explicit fixture mode before seeding", () => {
     expect(() => verifyDatabaseTarget(developmentTarget, "seed")).toThrow(
       "fixture mode"
@@ -100,21 +101,21 @@ describe("database target verification", () => {
       )
     ).toMatchObject({ databaseName: "webapp_template_auth_test" })
   })
+})
 
-  it("refuses an unsafe target before opening a database connection", async () => {
-    const openConnection = vi.fn(() => Promise.resolve())
+it("refuses an unsafe target before opening a database connection", async () => {
+  const openConnection = vi.fn(() => Promise.resolve())
 
-    await expect(
-      withVerifiedDatabaseTarget(
-        {
-          ...developmentTarget,
-          DATABASE_URL:
-            "postgresql://user:secret@database.example.com/webapp_template",
-        },
-        "migrate",
-        openConnection
-      )
-    ).rejects.toThrow("Refusing database operation")
-    expect(openConnection).not.toHaveBeenCalled()
-  })
+  await expect(
+    withVerifiedDatabaseTarget(
+      {
+        ...developmentTarget,
+        DATABASE_URL:
+          "postgresql://user:secret@database.example.com/webapp_template",
+      },
+      "migrate",
+      openConnection
+    )
+  ).rejects.toThrow("Refusing database operation")
+  expect(openConnection).not.toHaveBeenCalled()
 })

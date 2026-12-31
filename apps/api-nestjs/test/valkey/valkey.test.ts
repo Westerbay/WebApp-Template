@@ -100,30 +100,60 @@ it("shares atomic quotas, expires blocks and isolates namespaces and routes", as
   ).toBe(true)
 })
 
+async function createRateLimitedApi(connection: ValkeyConnection) {
+  const app = await createApiApp({
+    authHandler: (_incoming, response) => response.sendStatus(204),
+    getSession: async () => ({
+      user: {
+        id: "test",
+        name: "Test",
+        email: "test@example.test",
+        emailVerified: true,
+      },
+      session: { id: "test" },
+    }),
+    readUsers: async () => [],
+    readinessProbe: connection.ready,
+    rateLimitStorage: new ValkeyRateLimitStore(connection.client, "http"),
+  })
+  await app.init()
+  return app
+}
+
+async function reconnectClients(
+  first: ValkeyConnection,
+  second: ValkeyConnection
+) {
+  // Drop sockets while preserving the dynamic endpoint and quota state.
+  docker(
+    "exec",
+    container,
+    "valkey-cli",
+    "CLIENT",
+    "KILL",
+    "TYPE",
+    "normal",
+    "SKIPME",
+    "yes"
+  )
+  let recovered = false
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    try {
+      await Promise.all([first.ready(), second.ready()])
+      recovered = true
+      break
+    } catch {
+      await setTimeout(100)
+    }
+  }
+  expect(recovered).toBe(true)
+}
+
 it("enforces one HTTP quota across two APIs and fails closed after a server outage", async () => {
   const first = await connect()
   const second = await connect()
-  const createApp = async (connection: ValkeyConnection) => {
-    const app = await createApiApp({
-      authHandler: (_incoming, response) => response.sendStatus(204),
-      getSession: async () => ({
-        user: {
-          id: "test",
-          name: "Test",
-          email: "test@example.test",
-          emailVerified: true,
-        },
-        session: { id: "test" },
-      }),
-      readUsers: async () => [],
-      readinessProbe: connection.ready,
-      rateLimitStorage: new ValkeyRateLimitStore(connection.client, "http"),
-    })
-    await app.init()
-    return app
-  }
-  const appA = await createApp(first)
-  const appB = await createApp(second)
+  const appA = await createRateLimitedApi(first)
+  const appB = await createRateLimitedApi(second)
   try {
     for (let index = 0; index < 30; index += 1) {
       const app = index % 2 === 0 ? appA : appB
@@ -134,29 +164,7 @@ it("enforces one HTTP quota across two APIs and fails closed after a server outa
       .expect(429)
     expect(Number(blocked.headers["retry-after-api"])).toBeGreaterThan(0)
     await request(appA.getHttpServer()).get("/api/users").expect(200)
-    // Drop sockets while preserving the dynamic endpoint and quota state.
-    docker(
-      "exec",
-      container,
-      "valkey-cli",
-      "CLIENT",
-      "KILL",
-      "TYPE",
-      "normal",
-      "SKIPME",
-      "yes"
-    )
-    let recovered = false
-    for (let attempt = 0; attempt < 40; attempt += 1) {
-      try {
-        await Promise.all([first.ready(), second.ready()])
-        recovered = true
-        break
-      } catch {
-        await setTimeout(100)
-      }
-    }
-    expect(recovered).toBe(true)
+    await reconnectClients(first, second)
     await request(appB.getHttpServer()).get("/health/ready").expect(200)
     await request(appA.getHttpServer()).get("/api/me").expect(429)
     docker("stop", "--time", "0", container)
