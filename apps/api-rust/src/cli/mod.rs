@@ -9,15 +9,15 @@ pub async fn run() -> Result<(), &'static str> {
     let command = Command::parse(&args)?;
     let get = |name: &str| std::env::var(name).ok();
     if !matches!(command, Command::OpenApi | Command::HealthCheck) {
-        crate::infrastructure::http::logging::init_logs()?;
+        crate::shared::presentation::http::logging::init_logs()?;
     }
     match command {
         Command::OpenApi => export_openapi(),
         Command::HealthCheck => health::check(&get).await,
         Command::Migrate { target } => migrations::apply(&get, target.as_deref()).await,
         Command::CheckMigrations => migrations::check(&get).await,
-        Command::Serve => crate::server::run(&get).await,
-        Command::TestServer => crate::server::run_fixture().await,
+        Command::Serve => crate::bootstrap::server::run(&get).await,
+        Command::TestServer => crate::bootstrap::server::run_fixture().await,
     }
 }
 

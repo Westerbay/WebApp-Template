@@ -12,18 +12,14 @@ import request from "supertest"
 import { z } from "zod"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { createApiApp } from "../../src/app.js"
-import { HttpErrorFilter } from "../../src/infrastructure/http/http-error.filter.js"
-import { requestContext } from "../../src/infrastructure/http/request-context.js"
-import { createApiLogger } from "../../src/infrastructure/logging/logging.js"
+import { createApiApp } from "../../src/bootstrap/create-app.js"
+import { HttpErrorFilter } from "../../src/shared/presentation/filters/http-error.filter.js"
+import { requestContext } from "../../src/shared/presentation/middleware/request-context.js"
+import { createApiLogger } from "../../src/shared/infrastructure/logging/logging.js"
 import type { INestApplication } from "@nestjs/common"
 import type { RequestHandler } from "express"
-import type { Logger } from "pino"
-import type { ApiDependencies } from "../../src/app.js"
-import type {
-  AuthSession,
-  GetSession,
-} from "../../src/infrastructure/auth/session.js"
+import type { ApiDependencies } from "../../src/bootstrap/dependencies.js"
+import type { AuthSession } from "../../src/modules/identity/application/ports/session-reader.port.js"
 
 const openApps = new Set<INestApplication>()
 const inertAuthHandler: RequestHandler = (_request, response) =>
@@ -43,28 +39,14 @@ class ValidationProbeController {
   }
 }
 
-type TestDependencies = Readonly<{
-  authHandler?: RequestHandler
-  getSession?: GetSession
-  listUsers?: ApiDependencies["listUsers"]
-  databaseReady?: () => Promise<void>
-  readinessTimeoutMs?: number
-  logger?: Logger
-}>
-
-async function createTestApp(dependencies: TestDependencies = {}) {
-  const apiDependencies: ApiDependencies = {
-    authHandler: dependencies.authHandler ?? inertAuthHandler,
-    getSession: dependencies.getSession ?? (() => Promise.resolve(null)),
-    listUsers:
-      dependencies.listUsers ?? (async () => ({ items: [], nextCursor: null })),
-    databaseReady: dependencies.databaseReady ?? (() => Promise.resolve()),
-    ...(dependencies.readinessTimeoutMs === undefined
-      ? {}
-      : { readinessTimeoutMs: dependencies.readinessTimeoutMs }),
-    ...(dependencies.logger ? { logger: dependencies.logger } : {}),
-  }
-  const app = await createApiApp(apiDependencies)
+async function createTestApp(dependencies: Partial<ApiDependencies> = {}) {
+  const app = await createApiApp({
+    authHandler: inertAuthHandler,
+    getSession: () => Promise.resolve(null),
+    readUsers: async () => [],
+    readinessProbe: () => Promise.resolve(),
+    ...dependencies,
+  })
   openApps.add(app)
   return app
 }
@@ -110,19 +92,19 @@ afterEach(async () => {
 
 describe("API", () => {
   it("returns readiness only after the database responds", async () => {
-    const databaseReady = vi.fn(() => Promise.resolve())
-    const app = await createTestApp({ databaseReady })
+    const readinessProbe = vi.fn(() => Promise.resolve())
+    const app = await createTestApp({ readinessProbe })
     await app.init()
 
     await request(app.getHttpServer())
       .get("/health/ready")
       .expect(200, { status: "ok" })
-    expect(databaseReady).toHaveBeenCalledOnce()
+    expect(readinessProbe).toHaveBeenCalledOnce()
   })
 
   it("keeps liveness available and bounds readiness when the database stalls", async () => {
     const app = await createTestApp({
-      databaseReady: () => new Promise(() => {}),
+      readinessProbe: () => new Promise(() => {}),
       readinessTimeoutMs: 20,
     })
     await app.init()
@@ -283,7 +265,14 @@ describe("API", () => {
     })
     await app.init()
 
-    await request(app.getHttpServer()).get("/api/me").expect(403)
+    const response = await request(app.getHttpServer())
+      .get("/api/me")
+      .expect(403)
+    expect(response.body).toEqual({
+      code: "FORBIDDEN",
+      message: "Access forbidden",
+      requestId: response.headers["x-request-id"],
+    })
   })
 
   it("does not expose an invalid response or its validation details", async () => {
@@ -307,26 +296,25 @@ describe("API", () => {
 })
 
 it("protects the users list before invoking its data reader", async () => {
-  const listUsers = vi.fn(async () => ({ items: [], nextCursor: null }))
-  const anonymous = await createTestApp({ listUsers })
+  const readUsers = vi.fn(async () => [])
+  const anonymous = await createTestApp({ readUsers })
   await anonymous.init()
   await request(anonymous.getHttpServer()).get("/api/users").expect(401)
   const unverified = await createTestApp({
-    listUsers,
+    readUsers,
     getSession: async () => createSession({ emailVerified: false }),
   })
   await unverified.init()
   await request(unverified.getHttpServer()).get("/api/users").expect(403)
-  expect(listUsers).not.toHaveBeenCalled()
+  expect(readUsers).not.toHaveBeenCalled()
 })
 
 it("validates pagination before reading users and strips private fields from responses", async () => {
-  const listUsers = vi.fn(async () => ({
-    items: [{ ...createSession().user, password: "private-hash" }],
-    nextCursor: null,
-  }))
+  const readUsers = vi.fn(async () => [
+    { ...createSession().user, password: "private-hash" },
+  ])
   const app = await createTestApp({
-    listUsers,
+    readUsers,
     getSession: async () => createSession(),
   })
   await app.init()
@@ -339,9 +327,9 @@ it("validates pagination before reading users and strips private fields from res
   ]) {
     await request(app.getHttpServer()).get(`/api/users?${query}`).expect(400)
   }
-  expect(listUsers).not.toHaveBeenCalled()
+  expect(readUsers).not.toHaveBeenCalled()
   await request(app.getHttpServer())
     .get("/api/users?limit=2&cursor=previous")
     .expect(200, { items: [createSession().user], nextCursor: null })
-  expect(listUsers).toHaveBeenCalledWith({ limit: 2, cursor: "previous" })
+  expect(readUsers).toHaveBeenCalledWith({ limit: 3, cursor: "previous" })
 })

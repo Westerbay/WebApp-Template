@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { getObservabilityConfig } from "../../../../src/infrastructure/observability/observability.config.js"
+import { getObservabilityConfig } from "../../../../src/shared/infrastructure/observability/observability.config.js"
 
 it("keeps metrics opt-in and rejects malformed listener/release settings without exposing their values", () => {
   const defaults = getObservabilityConfig({})

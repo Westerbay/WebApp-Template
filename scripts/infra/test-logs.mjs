@@ -4,12 +4,12 @@ import { readdir, readFile } from "node:fs/promises"
 import { createDatabase } from "../../packages/database/dist/index.js"
 import { MemoryEmailSender } from "../../packages/email/dist/index.js"
 import { DEFAULT_LOCALE } from "../../packages/i18n/src/config.ts"
-import { createApiApp } from "../../apps/api-nestjs/dist/app.js"
-import { createApiLogger } from "../../apps/api-nestjs/dist/infrastructure/logging/logging.js"
-import { createApiMetrics } from "../../apps/api-nestjs/dist/infrastructure/observability/metrics.js"
-import { startMetricsServer } from "../../apps/api-nestjs/dist/infrastructure/observability/server.js"
-import { createValkey } from "../../apps/api-nestjs/dist/infrastructure/valkey/valkey.js"
-import { AuthEmailDispatcher } from "../../apps/api-nestjs/dist/infrastructure/email/auth-email-dispatcher.js"
+import { createApiApp } from "../../apps/api-nestjs/dist/bootstrap/create-app.js"
+import { createApiLogger } from "../../apps/api-nestjs/dist/shared/infrastructure/logging/logging.js"
+import { createApiMetrics } from "../../apps/api-nestjs/dist/shared/infrastructure/observability/metrics.js"
+import { startMetricsServer } from "../../apps/api-nestjs/dist/shared/infrastructure/observability/server.js"
+import { createValkey } from "../../apps/api-nestjs/dist/shared/infrastructure/valkey/valkey.js"
+import { AuthEmailDispatcher } from "../../apps/api-nestjs/dist/modules/identity/infrastructure/email/auth-email-dispatcher.js"
 import {
   createLogsTestHarness,
   logsTestConfig,
@@ -52,7 +52,7 @@ try {
       session: { id: "fixture-session" },
     }
   }
-  const databaseReady = async () => {
+  const readinessProbe = async () => {
     if (!database || !valkey)
       throw new Error("Fixture dependencies are not connected")
     await Promise.all([database.ready(), valkey.ready()])
@@ -62,8 +62,8 @@ try {
     metrics,
     authHandler,
     getSession,
-    databaseReady,
-    listUsers: async () => ({ items: [], nextCursor: null }),
+    readinessProbe,
+    readUsers: async () => [],
   })
   await app.listen(0, "0.0.0.0")
   const address = app.getHttpServer().address()
@@ -96,7 +96,7 @@ try {
     assert.equal((await fetch(loki + "/ready")).status, 200)
     assert.equal((await fetch(grafana + "/api/health")).status, 200)
     assert.equal((await fetch(prometheus + "/-/ready")).status, 200)
-    await databaseReady()
+    await readinessProbe()
   })
   // Exercise the rebuilt core Loki component and the signed Prometheus plugin.
   for (const [id, signature] of [

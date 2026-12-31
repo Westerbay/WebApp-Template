@@ -12,16 +12,7 @@ function refusal(reason: string): never {
   throw new Error(`Refusing database operation: ${reason}`)
 }
 
-export function verifyDatabaseTarget(
-  source: Record<string, string | undefined>,
-  operation: DatabaseOperation
-): VerifiedDatabaseTarget {
-  const environment = source.APP_ENV
-  if (environment !== "development" && environment !== "test") {
-    refusal("APP_ENV must be development or test")
-  }
-
-  const rawUrl = source.DATABASE_URL
+function parseLocalDatabaseUrl(rawUrl: string | undefined): URL {
   if (!rawUrl) refusal("DATABASE_URL is required")
 
   let target: URL
@@ -37,37 +28,50 @@ export function verifyDatabaseTarget(
   if (!LOOPBACK_HOSTS.has(target.hostname)) {
     refusal("the database host must be loopback")
   }
+  return target
+}
 
-  const databaseName = decodeURIComponent(target.pathname.slice(1))
-  const developmentTarget = {
+function expectedTarget(
+  source: Record<string, string | undefined>,
+  environment: VerifiedDatabaseTarget["environment"]
+) {
+  if (environment === "test") {
+    return {
+      databaseName: "webapp_template_auth_test",
+      username: "webapp_template_auth_test",
+      password: "isolated-fixture-only",
+    }
+  }
+  return {
     databaseName: source.POSTGRES_DB ?? "webapp_template",
     username: source.POSTGRES_USER ?? "webapp_template",
     password: source.POSTGRES_PASSWORD ?? "webapp_template_dev",
     port: source.POSTGRES_PORT ?? "5433",
   }
-  const expectedName =
-    environment === "development"
-      ? developmentTarget.databaseName
-      : "webapp_template_auth_test"
-  if (databaseName !== expectedName) {
-    refusal(`expected database ${expectedName}`)
+}
+
+export function verifyDatabaseTarget(
+  source: Record<string, string | undefined>,
+  operation: DatabaseOperation
+): VerifiedDatabaseTarget {
+  const environment = source.APP_ENV
+  if (environment !== "development" && environment !== "test") {
+    refusal("APP_ENV must be development or test")
   }
 
-  const expectedCredentials =
-    environment === "development"
-      ? developmentTarget
-      : {
-          username: "webapp_template_auth_test",
-          password: "isolated-fixture-only",
-        }
+  const target = parseLocalDatabaseUrl(source.DATABASE_URL)
+  const expected = expectedTarget(source, environment)
+  if (decodeURIComponent(target.pathname.slice(1)) !== expected.databaseName) {
+    refusal(`expected database ${expected.databaseName}`)
+  }
   if (
-    decodeURIComponent(target.username) !== expectedCredentials.username ||
-    decodeURIComponent(target.password) !== expectedCredentials.password
+    decodeURIComponent(target.username) !== expected.username ||
+    decodeURIComponent(target.password) !== expected.password
   ) {
     refusal("expected local database credentials")
   }
-  if (environment === "development" && target.port !== developmentTarget.port) {
-    refusal(`development database port must be ${developmentTarget.port}`)
+  if (environment === "development" && target.port !== expected.port) {
+    refusal(`development database port must be ${expected.port}`)
   }
 
   if (
@@ -82,7 +86,7 @@ export function verifyDatabaseTarget(
   }
 
   return {
-    databaseName: expectedName,
+    databaseName: expected.databaseName,
     databaseUrl: target.toString(),
     environment,
   }

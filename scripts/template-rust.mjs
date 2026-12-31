@@ -198,7 +198,7 @@ export async function prepareRustTemplate(source, selected, plan) {
         start: "./target/release/webapp-api",
         lint: "cargo fmt --check && cargo clippy --locked --all-targets --all-features -- -D warnings",
         typecheck: "cargo check --locked --all-targets --all-features",
-        test: "cargo test --locked --lib --bins --test acceptance --test parity --test runtime",
+        test: "cargo test --locked --lib --bins --test architecture --test acceptance --test parity --test runtime",
       },
     })
   )

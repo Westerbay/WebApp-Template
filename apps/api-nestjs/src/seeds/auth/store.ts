@@ -8,24 +8,24 @@ interface FixtureDeleteStore {
   delete: Database["delete"]
 }
 
+async function removeFixtures(
+  transaction: FixtureDeleteStore,
+  fixtureIds: ReadonlyArray<string>
+) {
+  if (fixtureIds.length === 0) return
+  // Better Auth 1.7 stores password-reset ownership in `value` as the
+  // user id; email-verification links are stateless signed JWTs.
+  await transaction
+    .delete(schema.verification)
+    .where(inArray(schema.verification.value, [...fixtureIds]))
+  await transaction
+    .delete(schema.user)
+    .where(inArray(schema.user.id, [...fixtureIds]))
+}
+
 export function createDrizzleAuthFixtureStore(
   database: Database
 ): AuthFixtureStore {
-  const removeFixtures = async (
-    transaction: FixtureDeleteStore,
-    fixtureIds: ReadonlyArray<string>
-  ) => {
-    if (fixtureIds.length === 0) return
-    // Better Auth 1.7 stores password-reset ownership in `value` as the
-    // user id; email-verification links are stateless signed JWTs.
-    await transaction
-      .delete(schema.verification)
-      .where(inArray(schema.verification.value, [...fixtureIds]))
-    await transaction
-      .delete(schema.user)
-      .where(inArray(schema.user.id, [...fixtureIds]))
-  }
-
   return {
     async findReserved(reservations) {
       const reservedAccounts = await database.query.account.findMany({

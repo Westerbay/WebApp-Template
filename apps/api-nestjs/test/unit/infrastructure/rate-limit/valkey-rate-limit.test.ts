@@ -1,9 +1,9 @@
 import request from "supertest"
 import { describe, expect, it, vi } from "vitest"
-import { createApiApp } from "../../../../src/app.js"
-import { createValkey } from "../../../../src/infrastructure/valkey/valkey.js"
-import { getValkeyConfig } from "../../../../src/infrastructure/valkey/valkey.config.js"
-import { ValkeyRateLimitStore } from "../../../../src/infrastructure/rate-limit/valkey-rate-limit-store.js"
+import { createApiApp } from "../../../../src/bootstrap/create-app.js"
+import { createValkey } from "../../../../src/shared/infrastructure/valkey/valkey.js"
+import { getValkeyConfig } from "../../../../src/shared/infrastructure/valkey/valkey.config.js"
+import { ValkeyRateLimitStore } from "../../../../src/shared/infrastructure/rate-limit/valkey-rate-limit-store.js"
 
 describe("optional Valkey integration", () => {
   it("refuses ambiguous activation and hides invalid connection secrets", () => {
@@ -35,8 +35,8 @@ describe("optional Valkey integration", () => {
     const app = await createApiApp({
       authHandler: (_incoming, response) => response.sendStatus(404),
       getSession: async () => null,
-      listUsers: async () => ({ items: [], nextCursor: null }),
-      databaseReady: connection.ready,
+      readUsers: async () => [],
+      readinessProbe: connection.ready,
       rateLimitStorage: store,
     })
     try {

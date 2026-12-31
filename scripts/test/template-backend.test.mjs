@@ -114,7 +114,7 @@ for (const profile of ["en", "fr", "multilingual"]) {
     assert.equal(root.scripts["test:html"], "node scripts/html-check.mjs")
     assert.match(text(".github/workflows/ci.yml"), /pnpm test:html/)
     assert.match(
-      text("apps/api/src/infrastructure/email/mail.rs"),
+      text("apps/api/src/shared/infrastructure/email/mail.rs"),
       /mod html_documents/
     )
     assert.match(text("apps/api/Dockerfile"), /USER 10001:10001/)

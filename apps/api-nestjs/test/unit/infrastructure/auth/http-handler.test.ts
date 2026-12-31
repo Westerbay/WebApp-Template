@@ -3,10 +3,10 @@ import { betterAuth } from "better-auth"
 import { createAuthEndpoint } from "better-auth/api"
 import request from "supertest"
 import { expect, it } from "vitest"
-import { createApiApp } from "../../../../src/app.js"
-import { createAuthHandler } from "../../../../src/infrastructure/auth/http-handler.js"
-import { createApiLogger } from "../../../../src/infrastructure/logging/logging.js"
-import { createApiMetrics } from "../../../../src/infrastructure/observability/metrics.js"
+import { createApiApp } from "../../../../src/bootstrap/create-app.js"
+import { createAuthHandler } from "../../../../src/modules/identity/infrastructure/better-auth/http-handler.js"
+import { createApiLogger } from "../../../../src/shared/infrastructure/logging/logging.js"
+import { createApiMetrics } from "../../../../src/shared/infrastructure/observability/metrics.js"
 
 it("discovers plugin routes and core routes without exposing parameters in metrics or logs", async () => {
   const auth = betterAuth({
@@ -62,8 +62,8 @@ it("discovers plugin routes and core routes without exposing parameters in metri
     metrics,
     logger: createApiLogger("staging", destination),
     getSession: async () => null,
-    listUsers: async () => ({ items: [], nextCursor: null }),
-    databaseReady: async () => {},
+    readUsers: async () => [],
+    readinessProbe: async () => {},
   })
   try {
     await app.init()

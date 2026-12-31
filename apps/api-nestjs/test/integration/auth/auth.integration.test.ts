@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 import { createDatabase, schema } from "@workspace/database"
 import { eq } from "drizzle-orm"
 import request from "supertest"
-import { createApiApp } from "../../../src/app.js"
+import { createApiApp } from "../../../src/bootstrap/create-app.js"
 import {
   app,
   cookieHeader,
@@ -385,8 +385,8 @@ describe("real HTTP auth with isolated PostgreSQL and Mailpit", () => {
     const healthApp = await createApiApp({
       authHandler: (_request, response) => response.sendStatus(404),
       getSession: () => Promise.resolve(null),
-      listUsers: async () => ({ items: [], nextCursor: null }),
-      databaseReady: unavailableDatabase.ready,
+      readUsers: async () => [],
+      readinessProbe: unavailableDatabase.ready,
       readinessTimeoutMs: 20,
       allowedOrigin: origin,
     })

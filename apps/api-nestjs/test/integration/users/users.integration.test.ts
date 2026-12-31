@@ -3,8 +3,8 @@ import request from "supertest"
 import { expect, it } from "vitest"
 import { eq } from "drizzle-orm"
 import { schema } from "@workspace/database"
-import { createApiApp } from "../../../src/app.js"
-import { createListUsers } from "../../../src/modules/users/list-users.js"
+import { createApiApp } from "../../../src/bootstrap/create-app.js"
+import { createDrizzleUsersReader } from "../../../src/modules/users/infrastructure/repositories/drizzle-users-reader.js"
 import { database } from "../../support/auth.harness.js"
 
 it("traverses PostgreSQL users without duplicates and continues after a cursor row is deleted", async () => {
@@ -29,8 +29,8 @@ it("traverses PostgreSQL users without duplicates and continues after a cursor r
       },
       session: { id: "pagination-test-session" },
     }),
-    databaseReady: database.ready,
-    listUsers: createListUsers(database.db),
+    readinessProbe: database.ready,
+    readUsers: createDrizzleUsersReader(database.db),
   })
   await app.init()
   try {
@@ -115,8 +115,8 @@ it("searches names and emails case-insensitively with literal wildcards and filt
       user: firstUser,
       session: { id: "search-test-session" },
     }),
-    databaseReady: database.ready,
-    listUsers: createListUsers(database.db),
+    readinessProbe: database.ready,
+    readUsers: createDrizzleUsersReader(database.db),
   })
   await app.init()
   try {

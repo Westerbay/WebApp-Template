@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   getHttpRoute,
   setHttpRoute,
-} from "../../../../src/infrastructure/observability/http-route.js"
+} from "../../../../src/shared/infrastructure/observability/http-route.js"
 
 describe("HTTP route normalization", () => {
   it("uses mounted route templates without including parameters or query strings", () => {

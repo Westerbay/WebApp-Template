@@ -4,10 +4,10 @@ import { Test } from "@nestjs/testing"
 import request from "supertest"
 import { Router } from "express"
 import { describe, expect, it } from "vitest"
-import { createApiLogger } from "../../../../src/infrastructure/logging/logging.js"
-import { createApiApp } from "../../../../src/app.js"
-import { createApiMetrics } from "../../../../src/infrastructure/observability/metrics.js"
-import { startMetricsServer } from "../../../../src/infrastructure/observability/server.js"
+import { createApiLogger } from "../../../../src/shared/infrastructure/logging/logging.js"
+import { createApiApp } from "../../../../src/bootstrap/create-app.js"
+import { createApiMetrics } from "../../../../src/shared/infrastructure/observability/metrics.js"
+import { startMetricsServer } from "../../../../src/shared/infrastructure/observability/server.js"
 
 it("measures HTTP outcomes once and bounds route labels without private data", async () => {
   const metrics = createApiMetrics("test", "test-release")
@@ -28,8 +28,8 @@ it("measures HTTP outcomes once and bounds route labels without private data", a
     logger: createApiLogger("staging", destination),
     authHandler,
     getSession: async () => null,
-    listUsers: async () => ({ items: [], nextCursor: null }),
-    databaseReady: async () => {},
+    readUsers: async () => [],
+    readinessProbe: async () => {},
   })
   try {
     await app.init()

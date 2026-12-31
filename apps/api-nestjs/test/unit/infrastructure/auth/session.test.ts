@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { createSessionReader } from "../../../../src/infrastructure/auth/session.js"
+import { createSessionReader } from "../../../../src/modules/identity/infrastructure/better-auth/session.js"
 
 it("projects only application identity fields from the provider session", async () => {
   const headers = new Headers({ cookie: "fixture-session" })

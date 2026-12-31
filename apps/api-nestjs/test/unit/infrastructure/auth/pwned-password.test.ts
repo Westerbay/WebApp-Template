@@ -1,8 +1,8 @@
 import { createDatabase } from "@workspace/database"
 import { afterEach, expect, it, vi } from "vitest"
-import { createAuth } from "../../../../src/infrastructure/auth/auth.js"
+import { createAuth } from "../../../../src/modules/identity/infrastructure/better-auth/auth.js"
 import { getEnv } from "../../../../src/config/env.js"
-import { AuthEmailDispatcher } from "../../../../src/infrastructure/email/auth-email-dispatcher.js"
+import { AuthEmailDispatcher } from "../../../../src/modules/identity/infrastructure/email/auth-email-dispatcher.js"
 import type { ApiEnv } from "../../../../src/config/env.js"
 
 vi.mock("better-auth/adapters/drizzle", async () => {

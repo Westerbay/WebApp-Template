@@ -2,12 +2,12 @@ import { once } from "node:events"
 import { createServer } from "node:net"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createDatabase } from "@workspace/database"
-import { createApiApp } from "../../../../src/app.js"
-import { startApi } from "../../../../src/bootstrap.js"
-import { AuthEmailDispatcher } from "../../../../src/infrastructure/email/auth-email-dispatcher.js"
-import { createApiMetrics } from "../../../../src/infrastructure/observability/metrics.js"
-import { startMetricsServer } from "../../../../src/infrastructure/observability/server.js"
-import { createValkey } from "../../../../src/infrastructure/valkey/valkey.js"
+import { createApiApp } from "../../../../src/bootstrap/create-app.js"
+import { startApi } from "../../../../src/bootstrap/server.js"
+import { AuthEmailDispatcher } from "../../../../src/modules/identity/infrastructure/email/auth-email-dispatcher.js"
+import { createApiMetrics } from "../../../../src/shared/infrastructure/observability/metrics.js"
+import { startMetricsServer } from "../../../../src/shared/infrastructure/observability/server.js"
+import { createValkey } from "../../../../src/shared/infrastructure/valkey/valkey.js"
 
 const state = vi.hoisted(() => {
   const cleanup: Array<() => Promise<unknown>> = []
@@ -45,7 +45,7 @@ vi.mock(import("@workspace/database"), async (importOriginal) => {
 })
 
 vi.mock(
-  import("../../../../src/infrastructure/valkey/valkey.js"),
+  import("../../../../src/shared/infrastructure/valkey/valkey.js"),
   async (importOriginal) => {
     const actual = await importOriginal()
     return {
@@ -69,42 +69,45 @@ vi.mock(
   }
 )
 
-vi.mock(import("../../../../src/app.js"), async (importOriginal) => {
-  const actual = await importOriginal()
-  return {
-    createApiApp: vi.fn(
-      async (...args: Parameters<typeof actual.createApiApp>) => {
-        if (state.failures.app) throw state.failures.app
-        const app = await actual.createApiApp(...args)
-        const listen = app.listen.bind(app)
-        const close = app.close.bind(app)
-        state.cleanup.push(close)
-        const listenControlled = vi.fn(() => {
-          if (state.failures.listen)
-            return Promise.reject(state.failures.listen)
-          return listen(state.listenPort ?? 0, "127.0.0.1")
-        })
-        const closeControlled = vi.fn(() => {
-          state.closed.push("server")
-          if (state.failures.serverClose)
-            return Promise.reject(state.failures.serverClose)
-          return close()
-        })
-        // Wrap the Nest proxy instead of replacing methods it resolves dynamically.
-        return new Proxy(app, {
-          get(target, property, receiver) {
-            if (property === "listen") return listenControlled
-            if (property === "close") return closeControlled
-            return Reflect.get(target, property, receiver)
-          },
-        })
-      }
-    ),
+vi.mock(
+  import("../../../../src/bootstrap/create-app.js"),
+  async (importOriginal) => {
+    const actual = await importOriginal()
+    return {
+      createApiApp: vi.fn(
+        async (...args: Parameters<typeof actual.createApiApp>) => {
+          if (state.failures.app) throw state.failures.app
+          const app = await actual.createApiApp(...args)
+          const listen = app.listen.bind(app)
+          const close = app.close.bind(app)
+          state.cleanup.push(close)
+          const listenControlled = vi.fn(() => {
+            if (state.failures.listen)
+              return Promise.reject(state.failures.listen)
+            return listen(state.listenPort ?? 0, "127.0.0.1")
+          })
+          const closeControlled = vi.fn(() => {
+            state.closed.push("server")
+            if (state.failures.serverClose)
+              return Promise.reject(state.failures.serverClose)
+            return close()
+          })
+          // Wrap the Nest proxy instead of replacing methods it resolves dynamically.
+          return new Proxy(app, {
+            get(target, property, receiver) {
+              if (property === "listen") return listenControlled
+              if (property === "close") return closeControlled
+              return Reflect.get(target, property, receiver)
+            },
+          })
+        }
+      ),
+    }
   }
-})
+)
 
 vi.mock(
-  import("../../../../src/infrastructure/observability/metrics.js"),
+  import("../../../../src/shared/infrastructure/observability/metrics.js"),
   async (importOriginal) => {
     const actual = await importOriginal()
     return {
@@ -128,7 +131,7 @@ vi.mock(
 )
 
 vi.mock(
-  import("../../../../src/infrastructure/observability/server.js"),
+  import("../../../../src/shared/infrastructure/observability/server.js"),
   async (importOriginal) => {
     const actual = await importOriginal()
     return {

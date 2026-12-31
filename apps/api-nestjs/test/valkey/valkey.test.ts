@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto"
 import { setTimeout } from "node:timers/promises"
 import request from "supertest"
 import { afterAll, beforeAll, expect, it } from "vitest"
-import { createApiApp } from "../../src/app.js"
-import { createValkey } from "../../src/infrastructure/valkey/valkey.js"
-import { ValkeyRateLimitStore } from "../../src/infrastructure/rate-limit/valkey-rate-limit-store.js"
-import type { ValkeyConnection } from "../../src/infrastructure/valkey/valkey.js"
+import { createApiApp } from "../../src/bootstrap/create-app.js"
+import { createValkey } from "../../src/shared/infrastructure/valkey/valkey.js"
+import { ValkeyRateLimitStore } from "../../src/shared/infrastructure/rate-limit/valkey-rate-limit-store.js"
+import type { ValkeyConnection } from "../../src/shared/infrastructure/valkey/valkey.js"
 
 const container = `webapp-template-valkey-test-${randomUUID()}`
 const clients: Array<ValkeyConnection> = []
@@ -115,8 +115,8 @@ it("enforces one HTTP quota across two APIs and fails closed after a server outa
         },
         session: { id: "test" },
       }),
-      listUsers: async () => ({ items: [], nextCursor: null }),
-      databaseReady: connection.ready,
+      readUsers: async () => [],
+      readinessProbe: connection.ready,
       rateLimitStorage: new ValkeyRateLimitStore(connection.client, "http"),
     })
     await app.init()
