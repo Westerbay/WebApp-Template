@@ -104,16 +104,21 @@ Fast checks need no database. Integration and E2E use owned temporary
 infrastructure and require Docker; install their browser with
 `pnpm --filter @workspace/api exec playwright install chromium`.
 `docs:check` validates documentation links; `project:check` checks project
-boundaries and configuration. Its `boundaries:check` stage uses dependency-cruiser
-to resolve imports against workspace exports and web TypeScript aliases. Build
-workspace packages first so generated exports are available; `pnpm check` does
-this through typecheck. The tooling-only `scripts/tsconfig.boundaries.json`
+boundaries and configuration. Its `boundaries:check` stage builds workspace
+packages through Turbo so generated exports are available on a fresh checkout.
+Dependency-cruiser then resolves imports against package exports and web
+TypeScript aliases. The tooling-only `scripts/tsconfig.boundaries.json`
 inherits web aliases and supplies the resolver's required base URL. Unresolved
 source imports fail the check, except Vite CSS URL assets. Run `boundaries:test`
 to exercise rejected and allowed dependencies in isolated fixtures.
 After changing Nest controllers or DTOs, run
 `pnpm api:generate` and include the generated API schema and web client types.
 `pnpm api:check` verifies drift without a database or SMTP connection.
+
+`pnpm project:check` also checks TSX components using the TypeScript AST.
+Pass data and actions into views and components through props. The checks reject
+direct `fetch` calls and imports of HTTP clients or feature queries from those
+files. `pnpm tooling:test` exercises the TSX rules.
 
 The frontend validates `/api/me` and `/api/users` before caching their responses.
 `apps/web/src/lib/api/contracts.ts` reuses the shared Nest Zod schemas directly;

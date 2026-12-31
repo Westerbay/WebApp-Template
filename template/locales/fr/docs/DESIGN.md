@@ -16,8 +16,11 @@ dans le formulaire ; éviter de répéter la même erreur dans un toast. Conserv
 les valeurs saisies pendant la soumission et désactiver les actions en double.
 Ne pas promettre la livraison d’un email lorsqu’une demande a seulement été acceptée.
 
-Les formulaires auth utilisent une colonne lisible et des contrôles d’au moins
-44 px de haut. La visibilité du mot de passe doit fonctionner au clavier.
+Les formulaires d’authentification utilisent une seule colonne. Sur mobile,
+prévoir des cibles tactiles d’au moins 44 × 44 pixels CSS pour les boutons et
+les liens de navigation. En cas d’erreur, remplacer l’aide du mot de passe
+par le message d’erreur et conserver le lien avec l’indicateur de robustesse.
+La visibilité du mot de passe doit fonctionner au clavier.
 L’indication de robustesse est indicative et ne doit pas modifier l’acceptation
 du mot de passe. Garder les tokens de mot de passe hors des métadonnées et URL.
 Les pages auth restent noindex et no-referrer.

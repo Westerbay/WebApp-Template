@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { authErrorMessage } from "@/features/auth/auth-error"
+import { authErrorMessage } from "@/features/auth/shared/lib/auth-error-message"
 import {
   password_compromised,
   request_error,

@@ -36,6 +36,16 @@ Les preuves restent dans `output/`. Aucun test ne lit un vrai fichier d'environn
 ou utilise des identifiants SMTP/HIBP de production. HIBP reste hors ligne en dev/test,
 avec un serveur loopback pour tester son adaptateur HTTP.
 
+`pnpm boundaries:check` prépare les packages partagés via Turbo avant de
+vérifier les imports TypeScript.
+`pnpm project:check` vérifie aussi les composants TSX via l’AST TypeScript.
+Dans les vues et composants, transmettre les données et les actions par props.
+Le contrôle refuse les appels directs à `fetch` et les imports des clients HTTP
+ou des requêtes métier. `pnpm tooling:test` exerce les règles TSX.
+
+Depuis `apps/api`, `cargo test --locked --test architecture` compile les modules
+internes isolément, sans Axum, SeaORM ni serveur. Ce test fait partie de `pnpm check`.
+
 Le template fournit une seule migration initiale, `202610190001_initial.sql`, pour
 l’identité et les quotas partagés. Son checksum remplace celui du prototype :
 utiliser une base locale jetable neuve si cet ancien historique avait été appliqué.

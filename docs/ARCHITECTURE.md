@@ -9,13 +9,9 @@ configuration and documentation live in `template/backends/rust`; validation of
 the source template lives in `scripts/template-rust`. The root pnpm workspace
 runs NestJS; the Rust crate is checked separately through Cargo/Docker.
 
-Rust feature modules own their route tree, HTTP quotas and OpenAPI paths.
-`app.rs` merges these trees and supplies dependencies; `infrastructure/http`
-applies peer identity, CORS and request logging in that order. Logs use Axum's
-matched route metadata, so new application routes need no separate logging list.
-`cli/` parses and dispatches commands; `server.rs` owns server startup and shutdown,
-and `bootstrap.rs` acquires the configured application resources. See the
-[generated Rust architecture](../template/backends/rust/docs/en/docs/ARCHITECTURE.md)
+Rust modules follow the same inward dependency direction. `bootstrap/app.rs`
+assembles routers and `shared/presentation/http/` applies peer identity, CORS
+and request logging. See the [generated Rust architecture](../template/backends/rust/docs/en/docs/ARCHITECTURE.md)
 for the extension workflow.
 
 <!-- template-maintainers:end -->
@@ -42,34 +38,60 @@ type imports, dynamic imports and resolved aliases. Core ports have no external
 dependencies; contracts depend only on their own schemas and Zod; UI primitives
 do not depend on business packages. Shared packages never import applications.
 
-Auth route files live in `apps/web/src/routes/(auth)`. Parenthesized route groups
-organize files without adding URL segments or layouts; internal and localized
-paths remain unchanged. Add a pathless protected layout only when multiple
-protected routes need a shared session check or shell.
+## API modules
 
-Routes compose navigation, metadata and feature components. Each feature owns
-its server state: `queries/` contains query keys, reads and reusable query options;
-`mutations/` contains writes and their cache effects. `hooks/` owns forms,
-navigation and screen interactions, consuming those options with TanStack Query.
-Create these folders only when needed. Shared clients and generic cache mechanisms
-live in web `lib`; domain queries remain with their feature. Better Auth returns
-provider errors as results, so auth consumers check `result.error`; only successful
-identity writes clear private queries, before navigation.
-The home route composes the auth account summary and the users table; auth does
-not own the dashboard. The application header composes auth session actions.
-Dependency rules keep each `features/<name>` independent of other features and
-of routes/application-shell components. Shared `lib` mechanisms depend on
-neither features nor composition. These rules apply to new feature folders
-without adding their names to configuration. Compose features at the route or
-shell boundary; extract a shared mechanism only for a concrete common need.
-Configurations stay with the module that enforces them. No extra repository or
-port layer is needed for the existing auth and sample users flows.
+The API is a modular monolith. Each `modules/<name>/` owns a capability.
+`presentation` and `infrastructure` depend on `application`, which depends on
+`domain`. Add a layer only when it has a responsibility.
 
-API `modules/<name>` are independent of one another. Infrastructure and
-configuration never import application modules; none of these folders import
-the runtime or OpenAPI composition roots. `app.ts`, `bootstrap.ts` and `openapi/`
-compose their dependencies. Boundary checks cover new module names automatically
-while allowing module-local code, shared infrastructure and persistence adapters.
+1. Place an invariant or an access decision in `domain/`. The verified-session
+   policy in `shared/domain/` serves both identity and users.
+2. Implement one operation per `application/use-cases/` file. Define the smallest
+   required I/O contract in `application/ports/`. Keep NestJS, Zod, Drizzle and
+   provider types outside these layers.
+3. Implement the port in `infrastructure/`. Translate storage records there.
+   A read projection can return the requested fields directly.
+4. Validate HTTP inputs and serialize public DTOs in `presentation/`. Register
+   the operation with the feature's Nest module and supply concrete dependencies
+   from `bootstrap/`. `openapi/` uses the same wiring with inert adapters.
+
+For `GET /api/users`, `ListUsersUseCase` checks the caller before invoking
+`UsersReader` and requests one extra row. The Drizzle adapter owns SQL ordering,
+cursor comparison and literal pattern escaping. The use case builds the public
+page. Changing the query should leave the controller and access rule intact.
+
+`ResolveSessionUseCase` returns a verified profile for the guard and `/api/me`.
+A missing session raises `SessionRequiredError` (401) and an unverified email
+raises `EmailNotVerifiedError` (403). `CheckReadinessUseCase` wraps unavailable
+dependencies and timeouts in `DependencyUnavailableError` (503). The HTTP filter
+maps these failures to the existing envelope with a request ID. Keep causes
+internal. Better Auth retains its own response format.
+
+Modules stay independent. Keep cross-cutting infrastructure in `shared/` and
+configuration in `config/`. Neither may import feature modules. Only composition
+code assembles runtime services and OpenAPI.
+
+## Web features
+
+`apps/web/src/routes` declares URLs, search parameters, metadata and access
+checks. The `(auth)` group adds no URL segment. `app/` owns layouts, route guards
+and pages that compose features. The dashboard combines account details with the
+users table. Its table remounts when the user ID changes.
+
+Keep each workflow under `features/<name>/`. Sign-in, sign-up, password reset,
+email verification and session actions share only auth-specific code through
+`features/auth/shared/`. Compose features in the app or routes. A feature must
+never import another feature or the application shell.
+
+- Containers connect hooks to typed view props. Views and child components render
+  those props and forward events. Keep one component per TSX file, including UI
+  primitives. Import compound controls through their stable public exports.
+- Hooks own subscriptions, form state, navigation and event handling. Move pure
+  calculations into the feature's `lib/`. Generic hooks live in `src/hooks/`
+  and clients, cache mechanisms and routing helpers in `src/lib/`.
+- `queries/` owns reads and cache keys. `mutations/` owns writes and cache effects.
+  Check Better Auth's `result.error` before clearing private queries. Successful
+  identity changes clear the private cache before navigation.
 
 ## Request and identity flow
 
@@ -111,12 +133,11 @@ matching cursor predicate and `limit + 1` rows. The shared page builder returns
 `{ items, nextCursor }`. Search uses parameterized case-insensitive matching
 and treats wildcard characters literally.
 
-The web hook wraps `useInfiniteQuery`; query keys include page size and applied
-search. The sample feature owns the debounce, cached navigation, retry and table
-rendering. `useUsersPagination` owns search, navigation and retries;
-`useUsersTable` composes it with the columns and TanStack Table row model.
-Search changes reset navigation. No total count or random page
-access is implied by this cursor contract.
+`useUsersSearch` debounces the filter and resets navigation when it changes.
+`useUsersPagination` handles cached pages and retries through
+`useCursorInfiniteQuery`. Query keys include the page size and applied search.
+`useUsersTable` supplies the columns and TanStack Table row model to the view.
+Cursor pagination provides neither a total count nor random page access.
 
 ## Localization and email
 
@@ -138,7 +159,7 @@ Pino emits sanitized HTTP logs with request IDs. Readiness checks PostgreSQL
 and enabled Valkey; shutdown drains email and closes resources. Migration and
 seed CLIs reject remote or unverified database targets before connecting.
 
-The process entry point installs shutdown signal handlers after `bootstrap.ts`
+The process entry point installs shutdown signal handlers after `bootstrap/server.ts`
 starts the API. Startup validates configuration before acquiring resources and
 uses the same idempotent cleanup on failure as normal shutdown: stop HTTP, drain
 email, close the metrics listener and registry, then Valkey and PostgreSQL.

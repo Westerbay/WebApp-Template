@@ -6,7 +6,7 @@ import {
   AuthenticationRequiredError,
   currentUserQueryOptions,
   loadCurrentUserForProtectedRoute,
-} from "@/features/auth/queries/current-user.queries"
+} from "@/features/auth/session/queries/current-user.queries"
 
 const { getCurrentUser } = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),

@@ -73,10 +73,10 @@ utilisent leurs propres infrastructures temporaires et nécessitent Docker ;
 installer leur navigateur avec
 `pnpm --filter @workspace/api exec playwright install chromium`.
 `docs:check` valide les liens documentaires ; `project:check` vérifie les
-frontières et la configuration. Son étape `boundaries:check` utilise
-dependency-cruiser pour résoudre les imports avec les exports du workspace et
-les alias TypeScript web. Construire d’abord les packages du workspace pour
-rendre disponibles les exports générés ; `pnpm check` le fait via typecheck.
+frontières et la configuration. L’étape `boundaries:check` compile les packages
+via Turbo pour disposer des exports générés dès la première exécution.
+Dependency-cruiser résout ensuite les imports avec les exports du workspace et
+les alias TypeScript web.
 Le fichier d’outillage `scripts/tsconfig.boundaries.json` hérite des alias web
 et fournit l’URL de base requise par le résolveur. Les imports source non résolus
 font échouer le contrôle, sauf les ressources CSS URL de Vite. Exécuter
@@ -84,6 +84,11 @@ font échouer le contrôle, sauf les ressources CSS URL de Vite. Exécuter
 fixtures isolées. Après modification de contrôleurs ou DTO Nest, exécuter
 `pnpm api:generate` et inclure le schéma API et les types du client web générés.
 `pnpm api:check` vérifie les dérives sans base ni connexion SMTP.
+
+`pnpm project:check` vérifie aussi les composants TSX via l’AST TypeScript.
+Dans les vues et composants, transmettre les données et les actions par props.
+Le contrôle refuse les appels directs à `fetch` et les imports des clients HTTP
+ou des requêtes métier. `pnpm tooling:test` exerce les règles TSX.
 
 Le frontend valide les réponses de `/api/me` et `/api/users` avant leur mise en
 cache. `apps/web/src/lib/api/contracts.ts` réutilise directement les schémas Zod

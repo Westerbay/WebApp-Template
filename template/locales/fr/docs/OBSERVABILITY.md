@@ -119,7 +119,7 @@ de plateforme ou une instrumentation supplémentaire.
 ## Configuration et intégration en production
 
 L’API possède la validation dans
-`apps/api/src/infrastructure/observability/observability.config.ts` :
+`apps/api/src/shared/infrastructure/observability/observability.config.ts` :
 
 - `METRICS_ENABLED=true` active les métriques sur un serveur HTTP séparé.
 - `METRICS_HOST` choisit son interface privée ; valeur par défaut : `127.0.0.1`.

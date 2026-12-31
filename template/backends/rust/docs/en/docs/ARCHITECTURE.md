@@ -1,59 +1,42 @@
 # Architecture
 
-The Rust backend keeps the same ownership boundaries as the NestJS backend,
-using Rust modules within one crate. Adding a feature does not require another
-crate, a generic repository or an extra service layer.
+## Rust API
 
-```text
-apps/api/src/
-  main.rs                  process exit handling
-  cli/                     command parsing and dispatch; migration and health commands
-  app.rs                   router and dependency composition
-  bootstrap.rs             resource acquisition and startup cleanup
-  server.rs                server startup, HTTP serving and graceful shutdown
-  config/                  validated settings; no connections or transports
-  contracts/               application DTOs shared by feature modules
-  modules/
-    identity/              verified current-user endpoint
-    users/                 HTTP handler, query DTOs and cursor query
-    health/                liveness and database readiness
-  infrastructure/
-    auth/                  Better Auth assembly and compatibility adapters
-    database/              connection, SeaORM entities and migration runner
-    email/                 localized rendering and SMTP transport
-    http/                  socket identity, request IDs and sanitized logs
-    rate_limit/            atomic admission store and HTTP quotas
-  openapi/                 application contract composition
-  fixtures/                disposable frontend server; fixtures feature only
-```
+This modular monolith uses a single crate. `main.rs` delegates to `cli/`.
+`bootstrap/mod.rs` acquires resources, `bootstrap/app.rs` assembles the routers
+and `bootstrap/server.rs` owns the HTTP lifecycle. Keep configuration in `config/`
+and compose endpoint documents in `openapi/`.
 
-`main.rs` calls the CLI. `app.rs`, `bootstrap.rs`, `cli/` and `openapi/` are
-composition roots: they may assemble feature modules, configuration and concrete
-adapters. Feature modules stay independent of one another; shared response DTOs
-belong in `contracts/`. Infrastructure and configuration never import features or
-composition roots. Configuration validates values; database connections and SMTP
-transports are created by their infrastructure adapters during bootstrap.
+Each `modules/<feature>/mod.rs` exposes a narrow entry point. Register new routes
+and their quota policy in `presentation/`. Keep controllers, Axum extractors,
+response mapping and Utoipa DTOs there. Use `contracts/` for shared wire DTOs.
+Register the feature router in `bootstrap/app.rs` and its API document in
+`openapi/mod.rs`. Modules do not import siblings.
 
-Each feature owns its `router(database)` and OpenAPI `ApiDocument` in
-`modules/<feature>/mod.rs`. Add endpoints and their quota policy there; merge a
-new feature once in `app.rs` and its document once in `openapi/mod.rs`.
-Shared HTTP setup owns peer normalization, CORS and logging; it runs outside
-feature policies, so preflight requests still bypass session and quota checks.
-Logs use matched route metadata rather than another inventory of endpoint paths.
-Health and OpenAPI routes remain outside application quotas. Keep each feature’s quota policy beside its router.
+- `shared/domain/` owns the verified email rule used by identity and users.
+  Add module-specific rules under that module's `domain/` when needed.
+- `application/use_cases/` owns one operation per file. Define required I/O
+  capabilities in `application/ports.rs`. Implement them in `infrastructure.rs`
+  and supply them when assembling the module.
+- `shared/presentation/` owns HTTP setup, session conversion and quota middleware.
+  Peer normalization and CORS run before feature policies. Preflight, health and
+  OpenAPI routes stay outside application quotas. Logs use matched routes.
 
-Feature implementation modules are private outside the crate. Auth compatibility
-adapters and the users SQL query are private to their owner. Rust visibility
-controls these entry points; the workspace dependency checker covers TypeScript
-imports, not Rust dependency directions. Keep those directions when adding modules.
+The Better Auth extractor rejects missing sessions (401). `get_current_user`
+and `list_users` reject unverified email (403). `list_users` validates a bounded
+query (400) and calls `UsersReader` only after authorization. `SeaOrmUsersReader`
+performs parameterized, case-insensitive literal search and stable ID ordering.
+It reads an extra row to indicate whether another page exists. The use case builds
+the cursor. A failed read or incomplete profile stays a server error (500).
+`check_readiness` maps through the HTTP handler to 503 on timeout or database
+failure. Keep status codes and provider details outside application decisions.
 
-The users HTTP handler checks the session and decodes query inputs. Its local
-`list_users.rs` owns validation, parameterized search and cursor pagination;
-there is no generic repository layer. `/api/users` requires a verified session,
-a unique ID cursor and bounded literal case-insensitive search. The identity and
-users modules share their wire user shape without importing each other's code.
+`cargo test --locked --test architecture` compiles domain and application modules
+in isolation with the standard library. The test catches dependencies on Axum,
+SeaORM, concrete adapters and other features. Test policies and use cases without
+a database, then exercise the adapters and public API through the integration suite.
 
-`infrastructure/auth` composes automatic verification mail, blocks unverified
+`shared/infrastructure/auth` composes automatic verification mail, blocks unverified
 signin before session creation and returns opaque success for duplicate signup.
 Its verification adapter checks strict expiry and trusted redirects. Exact-byte
 Argon2 uses HIBP for new passwords in staging/production; signin is independent
@@ -61,7 +44,7 @@ of HIBP. Failed reset validation consumes the link. Shared PostgreSQL quota
 admission is atomic and fails closed. Socket peers identify clients; forwarded
 IP headers are ignored, so clients of a reverse proxy share its quota.
 
-`infrastructure/database` owns SeaORM entities and the SQLx migration runner;
+`shared/infrastructure/database` owns SeaORM entities and the SQLx migration runner;
 `migrations/` owns immutable PostgreSQL schema versions. Startup only checks
 history; the explicit migration command applies SQL. SQLite initialization is
 reserved for disposable tests. Shutdown drains mail and closes the database.
@@ -78,6 +61,28 @@ before caching them in TanStack Query; HTTP errors retain their existing handlin
 `packages/i18n` owns copy/public paths, and `packages/ui` owns primitives. Web
 never imports server implementations. Upstream auth OpenAPI remains only a route
 inventory at the pinned revision, separate from the SDK's auth types.
+
+## Web features
+
+`apps/web/src/routes` declares URLs, search parameters, metadata and access
+checks. The `(auth)` group adds no URL segment. `app/` owns layouts, route guards
+and pages that compose features. The dashboard combines account details with the
+users table. Its table remounts when the user ID changes.
+
+Keep each workflow under `features/<name>/`. Sign-in, sign-up, password reset,
+email verification and session actions share only auth-specific code through
+`features/auth/shared/`. Compose features in the app or routes. A feature must
+never import another feature or the application shell.
+
+- Containers connect hooks to typed view props. Views and child components render
+  those props and forward events. Keep one component per TSX file, including UI
+  primitives. Import compound controls through their stable public exports.
+- Hooks own subscriptions, form state, navigation and event handling. Move pure
+  calculations into the feature's `lib/`. Generic hooks live in `src/hooks/`
+  and clients, cache mechanisms and routing helpers in `src/lib/`.
+- `queries/` owns reads and cache keys. `mutations/` owns writes and cache effects.
+  Check Better Auth's `result.error` before clearing private queries. Successful
+  identity changes clear the private cache before navigation.
 
 ## Cohesive source modules
 

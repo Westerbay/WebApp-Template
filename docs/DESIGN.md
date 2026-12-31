@@ -15,7 +15,9 @@ avoid repeating the same error in a toast. Preserve entered values during
 submission and disable duplicate actions. Do not promise email delivery when
 only a request was accepted.
 
-Auth forms use a readable single column and controls at least 44px high.
+Auth forms use a readable single column. On mobile, give buttons and navigation
+links a touch target of at least 44 × 44 CSS pixels. Replace the password hint
+with the field error when invalid and keep the strength meter associated.
 Password visibility must work by keyboard. Strength feedback is advisory and
 must not change password acceptance. Keep password tokens out of metadata and
 URLs. Auth pages remain noindex and no-referrer.

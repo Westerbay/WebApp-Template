@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
+import { authPasswordConstraints } from "@workspace/contracts/auth/constraints"
 import * as m from "@workspace/i18n/messages"
 import { locales, localizeHref } from "@workspace/i18n/runtime"
 
@@ -96,6 +97,30 @@ for (const locale of locales) {
       page.getByText(m.email_request_received({}, { locale }), { exact: true })
     ).toBeVisible()
     await save("request-confirmation-dom", await page.content())
+  })
+
+  test(`password validation feedback (${locale})`, async ({ page }) => {
+    await page.goto(href("/sign-up"))
+    const password = page.getByLabel(m.password_label({}, { locale }), {
+      exact: true,
+    })
+    const hint = m.password_min_length(
+      { min: authPasswordConstraints.minLength },
+      { locale }
+    )
+    await expect(password).toHaveAccessibleDescription(hint)
+    await password.fill("short")
+    await page.getByRole("button", { name: m.sign_up({}, { locale }) }).click()
+    await expect(password).toHaveAttribute("aria-invalid", "true")
+    await expect(page.getByText(hint, { exact: true })).toHaveCount(1)
+    await expect(
+      page.getByRole("alert").filter({ hasText: hint })
+    ).toBeVisible()
+    const meter = page.getByRole("meter", {
+      name: m.password_strength_label({}, { locale }),
+    })
+    await expect(meter).toHaveAccessibleDescription(/\S/)
+    await save("password-validation-dom", await page.content())
   })
 
   test(`protected table and failure states (${locale})`, async ({ page }) => {
