@@ -2,6 +2,7 @@ import { schema } from "@workspace/database"
 import { authPasswordConstraints } from "@workspace/contracts/auth/constraints"
 import projectConfig from "@workspace/config/project" with { type: "json" }
 import { betterAuth } from "better-auth"
+import { createAuthMiddleware, isAPIError } from "better-auth/api"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { haveIBeenPwned } from "better-auth/plugins"
 import { getAuthEmailLocale } from "./email-locale.js"
@@ -84,6 +85,7 @@ export function createAuth(
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: [env.WEB_URL],
+    hooks: { after: consumeRejectedReset },
     plugins: [
       haveIBeenPwned({
         enabled: ["staging", "production"].includes(env.APP_ENV),
@@ -113,3 +115,20 @@ export function createAuth(
     ...emailOptions(emails, env.WEB_URL),
   })
 }
+
+// Better Auth now consumes the token after hashing. Keep reset links single-use
+// when the password check rejects the password or its provider is unavailable.
+const consumeRejectedReset = createAuthMiddleware(async (ctx) => {
+  if (ctx.path !== "/reset-password") return
+  const result = ctx.context.returned
+  if (!isAPIError(result)) return
+  const rejected = result.body?.code === "PASSWORD_COMPROMISED"
+  if (!rejected && result.status !== "INTERNAL_SERVER_ERROR") return
+
+  const token: unknown = ctx.body?.token || ctx.query?.token
+  if (typeof token === "string" && token.length > 0) {
+    await ctx.context.internalAdapter.consumeVerificationValue(
+      `reset-password:${token}`
+    )
+  }
+})

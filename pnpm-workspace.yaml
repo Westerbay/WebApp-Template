@@ -3,7 +3,11 @@ packages:
   - packages/*
 
 overrides:
-  "minimatch@>=9 <11": "11.0.4"
+  "minimatch@>=9 <11": "11.0.31"
+  # htmlparser2 8 still requires domutils 3, which has no patched release.
+  "htmlparser2@8>domutils": "4.1.2"
+  # Orval and Redocly pin the affected patch instead of accepting 4.3.3.
+  "js-yaml@4.3.2": "4.3.3"
   "eslint-plugin-import-x@^4": "4.18.1"
   # Nest 11 pins multer before its pending fileFilter teardown fix (GHSA-q7qp-rjg7-q26m).
   "@nestjs/platform-express>multer": "2.5.0"
@@ -23,6 +27,3 @@ allowBuilds:
 patchedDependencies:
   deepmerge@4.3.1: patches/deepmerge@4.3.1.patch
   sonner@2.0.7: patches/sonner@2.0.7.patch
-
-minimumReleaseAgeExclude:
-  - minimatch@11.0.4

@@ -175,11 +175,7 @@ export async function prepareRustTemplate(source, selected, plan) {
     workspace
       .replace(/^  "@(?:nestjs\/core|swc\/core)": true\n/gm, "")
       .replace(
-        /^  #[^\n]*\n(?=  "@(?:nestjs\/swagger>js-yaml|nestjs\/platform-express>multer|esbuild-kit\/core-utils>esbuild)":)/gm,
-        ""
-      )
-      .replace(
-        /^  "@(?:nestjs\/swagger>js-yaml|nestjs\/platform-express>multer|esbuild-kit\/core-utils>esbuild)":[^\n]*\n/gm,
+        /^(?:  #[^\n]*\n)?  "(?:@nestjs\/swagger>js-yaml|@nestjs\/platform-express>multer|@esbuild-kit\/core-utils>esbuild|htmlparser2@8>domutils)":[^\n]*\n/gm,
         ""
       )
       .replace(/^overrides:\n(?=\n|$)/m, "")
