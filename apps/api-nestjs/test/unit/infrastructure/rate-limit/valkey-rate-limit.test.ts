@@ -1,11 +1,11 @@
 import request from "supertest"
 import { describe, expect, it, vi } from "vitest"
-import { createApiApp } from "../../../../src/app.js"
-import { createValkey } from "../../../../src/infrastructure/valkey/valkey.js"
-import { getValkeyConfig } from "../../../../src/infrastructure/valkey/valkey.config.js"
-import { ValkeyRateLimitStore } from "../../../../src/infrastructure/rate-limit/valkey-rate-limit-store.js"
+import { createApiApp } from "../../../../src/bootstrap/create-app.js"
+import { createValkey } from "../../../../src/shared/infrastructure/valkey/valkey.js"
+import { getValkeyConfig } from "../../../../src/shared/infrastructure/valkey/valkey.config.js"
+import { ValkeyRateLimitStore } from "../../../../src/shared/infrastructure/rate-limit/valkey-rate-limit-store.js"
 
-describe("optional Valkey integration", () => {
+describe("Valkey configuration", () => {
   it("refuses ambiguous activation and hides invalid connection secrets", () => {
     expect(getValkeyConfig({}).VALKEY_ENABLED).toBe("false")
     expect(() => getValkeyConfig({ VALKEY_ENABLED: "true" })).toThrow(
@@ -28,15 +28,17 @@ describe("optional Valkey integration", () => {
       })
     ).toThrow("Invalid Valkey configuration")
   })
+})
 
+describe("Valkey rate limiting", () => {
   it("fails closed over HTTP while keeping liveness available", async () => {
     const connection = createValkey("redis://127.0.0.1:1", () => {})
     const store = new ValkeyRateLimitStore(connection.client, "test")
     const app = await createApiApp({
       authHandler: (_incoming, response) => response.sendStatus(404),
       getSession: async () => null,
-      listUsers: async () => ({ items: [], nextCursor: null }),
-      databaseReady: connection.ready,
+      readUsers: async () => [],
+      readinessProbe: connection.ready,
       rateLimitStorage: store,
     })
     try {

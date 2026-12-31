@@ -1,4 +1,4 @@
-import { startApi } from "./bootstrap.js"
+import { startApi } from "./bootstrap/server.js"
 
 const shutdown = await startApi()
 

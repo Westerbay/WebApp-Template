@@ -9,6 +9,15 @@
 4. Before adding shared code or changing boundaries, check `docs/ARCHITECTURE.md`
    and the applicable entries in `docs/REUSE.md`.
 
+<!-- template-maintainers:start -->
+
+This source repository ships NestJS and Rust alternatives. Keep both API paths
+and the generated `apps/api` projects working. Align the English and French
+guides, including `template/backends/rust/docs/` and `template/locales/fr/`.
+Run `pnpm template:check` after changing paths or template output.
+
+<!-- template-maintainers:end -->
+
 ## Boundaries
 
 - `apps/api-nestjs` composes NestJS, Better Auth and server adapters.
@@ -21,6 +30,24 @@
 Do not add layers, repositories or ports without a concrete need. Validate
 external inputs at their boundary. Never read, modify or commit a real `.env`
 file. Never migrate, reset or seed a remote or unverified database.
+
+## Module boundaries
+
+Keep each API module independent. Put access rules and typed business errors in
+`domain/`, one use case per operation and its ports in `application/`, concrete
+I/O in `infrastructure/` and HTTP validation, serialization and error mapping
+in `presentation/`. Wire adapters at module registration and in `bootstrap/`.
+Use `shared/` for policies or tools with multiple owners. Keep dependency failures
+distinct from access errors and never expose their causes in a public DTO.
+
+In `apps/web/src` compose features in `app/` and declare routes in `routes/`.
+Keep workflows in `features/<name>/`, pure functions in local `lib/`, React state
+and handlers in `hooks/`, reads in `queries/` and writes in `mutations/`. Connect
+hooks in containers. Pass typed props to views. Define one component per TSX file,
+including `packages/ui`, and preserve the package's public exports.
+
+Run `pnpm project:check` after moving code and exercise the old public boundary.
+Protect failure paths, access checks and cache invalidation with behavioral tests.
 
 ## Web semantics
 
@@ -67,6 +94,12 @@ source of truth over copied details. Remove obsolete information instead of
 accumulating a journal. Report executed commands, results, updated documents
 and validation limitations.
 
+Run `pnpm size:check` for source extractions. More than 300 source lines per file
+warns; more than 500 fails. ESLint warns above 50 source lines per function.
+Generated output is excluded. Keep exceptions bounded and justified in
+`packages/config/source-size.mjs`. Extract by responsibility within its owner,
+using named folders for cohesive modules rather than mechanical fragments.
+
 ## Git history
 
 Prefer rebase when synchronizing branches; do not create merge commits.
@@ -79,9 +112,3 @@ If you reuse WebApp Template, please mention it and link to
 [its repository](https://github.com/Westerbay/WebApp-Template) in the resulting
 project documentation. Attribution is optional and is not a condition of the
 MIT license.
-
-Run `pnpm size:check` for source extractions. More than 300 source lines per file
-warns; more than 500 fails. ESLint warns above 50 source lines per function.
-Generated output is excluded. Keep exceptions bounded and justified in
-`packages/config/source-size.mjs`. Extract by responsibility within its owner,
-using named folders for cohesive modules rather than mechanical fragments.

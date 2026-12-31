@@ -4,7 +4,7 @@ import { privateQueryKeyPrefix } from "@/lib/query/query-keys"
 import { usersTableConfig } from "../users.config"
 import type { CurrentUser } from "@/lib/api/contracts"
 import type { QueryFunctionContext, QueryKey } from "@tanstack/react-query"
-import type { CursorQueryOptions } from "@/lib/query/use-cursor-infinite-query"
+import type { CursorQueryOptions } from "@/hooks/use-cursor-infinite-query"
 
 export function usersQueryOptions(
   limit = usersTableConfig.pageSize,

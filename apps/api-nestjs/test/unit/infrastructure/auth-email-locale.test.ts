@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "@workspace/i18n/config"
 import { localizeUrl } from "@workspace/i18n/runtime"
-import { getAuthEmailLocale } from "../../../src/infrastructure/auth/email-locale.js"
+import { getAuthEmailLocale } from "../../../src/modules/identity/infrastructure/better-auth/email-locale.js"
 
 it("uses a supported callback locale only under the trusted web origin", () => {
   const origin = "https://app.example.test"

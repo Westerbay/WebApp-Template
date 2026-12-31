@@ -9,3 +9,14 @@ pub(crate) struct CurrentUser {
     pub(crate) email: String,
     pub(crate) email_verified: bool,
 }
+
+impl From<crate::shared::domain::UserProfile> for CurrentUser {
+    fn from(user: crate::shared::domain::UserProfile) -> Self {
+        Self {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            email_verified: user.email_verified,
+        }
+    }
+}

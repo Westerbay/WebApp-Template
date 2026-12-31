@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { getLoggingConfig } from "../../../../src/infrastructure/logging/logging.config.js"
+import { getLoggingConfig } from "../../../../src/shared/infrastructure/logging/logging.config.js"
 
 describe("logging configuration", () => {
   it("selects JSON for the local mirror", () => {

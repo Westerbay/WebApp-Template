@@ -26,6 +26,12 @@ const schema = z.object({
     .pipe(z.array(z.email())),
 })
 
+function defaultEmailMode(environment: z.infer<typeof schema>["APP_ENV"]) {
+  if (environment === "test") return "memory"
+  if (environment === "production") return "smtp"
+  return "capture"
+}
+
 export function getEmailConfig(source: Record<string, string | undefined>) {
   const result = schema.safeParse(source)
   if (!result.success)
@@ -33,12 +39,7 @@ export function getEmailConfig(source: Record<string, string | undefined>) {
       `Invalid email environment: ${result.error.issues.map((issue) => issue.path.join(".")).join(", ")}`
     )
   const config = result.data
-  let mode = config.EMAIL_MODE
-  if (!mode) {
-    mode = "capture"
-    if (config.APP_ENV === "test") mode = "memory"
-    if (config.APP_ENV === "production") mode = "smtp"
-  }
+  const mode = config.EMAIL_MODE ?? defaultEmailMode(config.APP_ENV)
   if (config.APP_ENV === "production") {
     if (mode !== "smtp")
       throw new Error("Invalid email environment: EMAIL_MODE")

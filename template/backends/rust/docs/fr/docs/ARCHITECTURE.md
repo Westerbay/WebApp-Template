@@ -1,60 +1,44 @@
 # Architecture
 
-Le backend Rust conserve les frontières du backend NestJS dans les modules d'une
-seule crate. Une fonctionnalité ne nécessite pas une crate, un repository générique
-ou une couche de service supplémentaire.
+## API Rust
 
-```text
-apps/api/src/
-  main.rs                  sortie du processus
-  cli/                     analyse et dispatch des commandes, migrations et sonde santé
-  app.rs                   assemblage du routeur et des dépendances
-  bootstrap.rs             acquisition des ressources et nettoyage au démarrage
-  server.rs                démarrage du serveur HTTP et arrêt propre
-  config/                  paramètres validés, sans connexion ni transport
-  contracts/               DTO applicatifs partagés entre modules
-  modules/
-    identity/              utilisateur courant vérifié
-    users/                 handler HTTP, DTO et requête avec curseur
-    health/                sondes de vie et disponibilité PostgreSQL
-  infrastructure/
-    auth/                  assemblage Better Auth et adaptateurs de compatibilité
-    database/              connexion, entités SeaORM et exécution des migrations
-    email/                 rendu localisé et transport SMTP
-    http/                  adresse socket, identifiants et logs nettoyés
-    rate_limit/            compteurs atomiques et quotas HTTP
-  openapi/                 assemblage des contrats applicatifs
-  fixtures/                serveur jetable, uniquement avec la feature fixtures
-```
+Ce monolithe modulaire utilise une seule crate. `main.rs` délègue à `cli/`.
+`bootstrap/mod.rs` acquiert les ressources, `bootstrap/app.rs` assemble les
+routeurs et `bootstrap/server.rs` gère le cycle de vie HTTP. Garder les paramètres
+dans `config/` et assembler les documents des routes dans `openapi/`.
 
-`main.rs` appelle la CLI. `app.rs`, `bootstrap.rs`, `cli/` et `openapi/`
-assemblent modules, configuration et adaptateurs. Les modules métier restent
-indépendants ; leurs DTO communs appartiennent à `contracts/`. Infrastructure et
-configuration n'importent ni les fonctionnalités ni les racines d'assemblage.
-La configuration valide les valeurs ; les adaptateurs créent les connexions et
-transports au démarrage.
+Chaque `modules/<fonctionnalité>/mod.rs` expose un point d’entrée limité.
+Déclarer les routes, les quotas, les extracteurs Axum, les conversions HTTP
+et les DTO Utoipa dans `presentation/`. Partager les DTO HTTP communs dans
+`contracts/`. Enregistrer le routeur dans `bootstrap/app.rs` et son document
+dans `openapi/mod.rs`. Les modules n’importent pas leurs voisins.
 
-Les fonctionnalités sont privées à la crate ; les adaptateurs d'auth et la
-requête SQL utilisateurs sont privés à leur propriétaire. Rust contrôle cette
-visibilité. Le vérificateur de dépendances du workspace couvre TypeScript,
-pas les directions de dépendance Rust : les respecter lors de l'ajout de modules.
+- `shared/domain/` porte la règle d’adresse vérifiée utilisée par l’identité et
+  les utilisateurs. Les règles propres à un module vont dans son `domain/`.
+- `application/use_cases/` regroupe les opérations à raison d’une par fichier.
+  Définir les ports dans `application/ports.rs` et les implémenter dans
+  `infrastructure.rs`. Les fournir lors de l’assemblage du module.
+- `shared/presentation/` regroupe le socle HTTP, la conversion des sessions et
+  les quotas. La normalisation réseau et CORS précèdent les contrôles métier.
+  Les requêtes preflight, les sondes et OpenAPI restent hors quotas applicatifs.
+  Les logs utilisent les métadonnées des routes reconnues.
 
-Chaque fonctionnalité possède son `router(database)` et son `ApiDocument`
-OpenAPI dans `modules/<feature>/mod.rs`. Ajouter ses endpoints et leur quota
-localement ; enregistrer une nouvelle fonctionnalité une seule fois dans `app.rs`
-et son document dans `openapi/mod.rs`. Le socle HTTP gère l’identité réseau,
-CORS et les logs avant les politiques du module : les requêtes preflight restent
-exemptées des contrôles de session et de quota. Les logs utilisent les métadonnées
-de route Axum, sans liste parallèle des chemins. Les sondes et OpenAPI restent
-hors quotas applicatifs ; chaque module conserve sa propre politique de quota.
+L’extracteur Better Auth rejette les sessions absentes (401). `get_current_user`
+et `list_users` refusent les adresses non vérifiées (403). `list_users` valide
+les paramètres bornés (400) et appelle `UsersReader` après autorisation.
+`SeaOrmUsersReader` exécute la recherche littérale paramétrée, insensible à la
+casse, avec un tri stable par ID. Il lit une ligne supplémentaire pour détecter
+la page suivante. Le cas d’usage construit le curseur. Une lecture en échec ou un
+profil incomplet reste une erreur serveur (500). Le handler traduit un échec ou
+un délai dépassé de `check_readiness` en 503. Garder les statuts HTTP et les
+détails techniques hors du code applicatif.
 
-Le handler utilisateurs vérifie la session et décode les entrées ; `list_users.rs`
-possède validation, recherche paramétrée et pagination. Aucun repository générique
-n'est ajouté. `/api/users` exige une session vérifiée, un curseur ID unique et une
-recherche littérale, insensible à la casse et bornée. Les modules identité et
-utilisateurs partagent le DTO commun sans importer leurs implémentations.
+`cargo test --locked --test architecture` compile le domaine et les cas d’usage
+isolément avec la bibliothèque standard. Le test détecte les dépendances à Axum,
+SeaORM, aux adaptateurs et aux autres modules. Tester les décisions sans base,
+puis exercer les adaptateurs et l’API publique en intégration.
 
-`infrastructure/auth` envoie la vérification, bloque la connexion non vérifiée
+`shared/infrastructure/auth` envoie la vérification, bloque la connexion non vérifiée
 avant émission de session et conserve un succès opaque pour les doublons.
 L'adaptateur vérifie expiration stricte et redirections autorisées. Argon2 conserve
 les octets du mot de passe ; HIBP vérifie les nouveaux mots de passe en
@@ -62,7 +46,7 @@ staging/production. La connexion reste indépendante de HIBP. Un reset refusé
 consomme le lien. PostgreSQL partage les quotas atomiques et leurs pannes ferment
 l'accès. L'adresse vient du socket ; un reverse proxy partage donc son quota.
 
-`infrastructure/database` possède les entités SeaORM et l'exécuteur SQLx ;
+`shared/infrastructure/database` possède les entités SeaORM et l'exécuteur SQLx ;
 `migrations/` contient les versions SQL immuables. Le serveur vérifie l'historique ;
 seule la commande explicite applique les migrations. SQLite reste réservé aux
 tests jetables. L'arrêt attend les emails puis ferme PostgreSQL.
@@ -79,6 +63,31 @@ reste le client typé. La validation des formulaires appartient à leur fonction
 `packages/i18n` les traductions et chemins, et `packages/ui` les primitives.
 Le web n'importe jamais le serveur. Les types du SDK d'auth restent séparés de
 l'inventaire OpenAPI upstream.
+
+## Fonctionnalités web
+
+Dans `apps/web/src/routes`, déclarer les URL, paramètres, métadonnées et contrôles
+d’accès. Le groupe `(auth)` ne crée aucun segment d’URL. `app/` contient les
+layouts, les gardes de navigation et les pages qui assemblent les fonctionnalités.
+Le tableau de bord réunit le résumé du compte et la liste des utilisateurs.
+Le tableau est remonté lorsque l’identifiant de l’utilisateur change.
+
+Regrouper les parcours par fonctionnalité dans `features/<nom>/`. La connexion,
+l’inscription, la réinitialisation du mot de passe, la vérification de l’email
+et les actions de session partagent leur code dans `features/auth/shared/`.
+Assembler les fonctionnalités dans l’application ou les routes. Une fonctionnalité
+n’importe ni ses voisines ni la structure de l’application.
+
+- Les conteneurs relient les hooks aux props typées des vues. Les vues et leurs
+  composants affichent ces données et transmettent les événements. Définir un
+  composant par fichier TSX, y compris pour les primitives UI. Importer les
+  composants composés par leurs points d’entrée publics.
+- Les hooks gèrent les abonnements, formulaires, interactions et la navigation.
+  Placer les calculs purs dans le `lib/` de la fonctionnalité, les hooks génériques
+  dans `src/hooks/` et les clients, le cache et le routage partagés dans `src/lib/`.
+- `queries/` regroupe les lectures et clés de cache. `mutations/` porte les écritures
+  et leurs effets sur le cache. Vérifier `result.error` de Better Auth. Seules les
+  transitions d’identité réussies vident le cache privé avant la navigation.
 
 ## Modules de code cohérents
 

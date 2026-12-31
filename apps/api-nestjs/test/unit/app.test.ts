@@ -1,86 +1,25 @@
 import { PassThrough } from "node:stream"
-import { Body, Controller, Post } from "@nestjs/common"
-import { APP_FILTER, APP_PIPE } from "@nestjs/core"
-import { Test } from "@nestjs/testing"
-import express from "express"
-import {
-  ZodValidationException,
-  ZodValidationPipe,
-  createZodDto,
-} from "nestjs-zod"
 import request from "supertest"
-import { z } from "zod"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
-import { createApiApp } from "../../src/app.js"
-import { HttpErrorFilter } from "../../src/infrastructure/http/http-error.filter.js"
-import { requestContext } from "../../src/infrastructure/http/request-context.js"
-import { createApiLogger } from "../../src/infrastructure/logging/logging.js"
-import type { INestApplication } from "@nestjs/common"
+import { createApiApp } from "../../src/bootstrap/create-app.js"
+import { createApiLogger } from "../../src/shared/infrastructure/logging/logging.js"
 import type { RequestHandler } from "express"
-import type { Logger } from "pino"
-import type { ApiDependencies } from "../../src/app.js"
-import type {
-  AuthSession,
-  GetSession,
-} from "../../src/infrastructure/auth/session.js"
+import type { ApiDependencies } from "../../src/bootstrap/dependencies.js"
+import type { AuthSession } from "../../src/modules/identity/application/ports/session-reader.port.js"
 
-const openApps = new Set<INestApplication>()
 const inertAuthHandler: RequestHandler = (_request, response) =>
   response.sendStatus(404)
 
-const validationHandler = vi.fn()
-const validationProbeSchema = z.object({ email: z.email() })
-
-class ValidationProbeDto extends createZodDto(validationProbeSchema) {}
-
-@Controller("test/validation")
-class ValidationProbeController {
-  @Post()
-  validate(@Body() _body: ValidationProbeDto) {
-    validationHandler()
-    return { ok: true }
-  }
-}
-
-type TestDependencies = Readonly<{
-  authHandler?: RequestHandler
-  getSession?: GetSession
-  listUsers?: ApiDependencies["listUsers"]
-  databaseReady?: () => Promise<void>
-  readinessTimeoutMs?: number
-  logger?: Logger
-}>
-
-async function createTestApp(dependencies: TestDependencies = {}) {
-  const apiDependencies: ApiDependencies = {
-    authHandler: dependencies.authHandler ?? inertAuthHandler,
-    getSession: dependencies.getSession ?? (() => Promise.resolve(null)),
-    listUsers:
-      dependencies.listUsers ?? (async () => ({ items: [], nextCursor: null })),
-    databaseReady: dependencies.databaseReady ?? (() => Promise.resolve()),
-    ...(dependencies.readinessTimeoutMs === undefined
-      ? {}
-      : { readinessTimeoutMs: dependencies.readinessTimeoutMs }),
-    ...(dependencies.logger ? { logger: dependencies.logger } : {}),
-  }
-  const app = await createApiApp(apiDependencies)
-  openApps.add(app)
-  return app
-}
-
-async function createValidationTestApp() {
-  const module = await Test.createTestingModule({
-    controllers: [ValidationProbeController],
-    providers: [
-      { provide: APP_PIPE, useClass: ZodValidationPipe },
-      { provide: APP_FILTER, useClass: HttpErrorFilter },
-    ],
-  }).compile()
-  const app = module.createNestApplication()
-  app.use(requestContext)
-  app.use(express.json())
-  openApps.add(app)
+async function createTestApp(dependencies: Partial<ApiDependencies> = {}) {
+  const app = await createApiApp({
+    authHandler: inertAuthHandler,
+    getSession: () => Promise.resolve(null),
+    readUsers: async () => [],
+    readinessProbe: () => Promise.resolve(),
+    ...dependencies,
+  })
+  onTestFinished(() => app.close())
   return app
 }
 
@@ -101,28 +40,21 @@ function createSession(overrides: SessionOverrides = {}): AuthSession {
   }
 }
 
-afterEach(async () => {
-  validationHandler.mockReset()
-  const apps = [...openApps]
-  openApps.clear()
-  await Promise.all(apps.map((app) => app.close()))
-})
-
-describe("API", () => {
+describe("health probes", () => {
   it("returns readiness only after the database responds", async () => {
-    const databaseReady = vi.fn(() => Promise.resolve())
-    const app = await createTestApp({ databaseReady })
+    const readinessProbe = vi.fn(() => Promise.resolve())
+    const app = await createTestApp({ readinessProbe })
     await app.init()
 
     await request(app.getHttpServer())
       .get("/health/ready")
       .expect(200, { status: "ok" })
-    expect(databaseReady).toHaveBeenCalledOnce()
+    expect(readinessProbe).toHaveBeenCalledOnce()
   })
 
   it("keeps liveness available and bounds readiness when the database stalls", async () => {
     const app = await createTestApp({
-      databaseReady: () => new Promise(() => {}),
+      readinessProbe: () => new Promise(() => {}),
       readinessTimeoutMs: 20,
     })
     await app.init()
@@ -138,7 +70,9 @@ describe("API", () => {
       message: "Service unavailable",
     })
   })
+})
 
+describe("HTTP request logging", () => {
   it("logs safe HTTP metadata with the response request id", async () => {
     const destination = new PassThrough()
     let output = ""
@@ -167,7 +101,9 @@ describe("API", () => {
     expect(output).not.toContain("private-authorization")
     expect(output).not.toContain("private-cookie")
   })
+})
 
+describe("authentication boundary", () => {
   it("delegates auth routes to the Better Auth handler boundary", async () => {
     const app = await createTestApp({
       authHandler: (incoming, response) =>
@@ -195,73 +131,9 @@ describe("API", () => {
       requestId: response.headers["x-request-id"],
     })
   })
+})
 
-  it("returns a cleaned validation error before a controller handles invalid input", async () => {
-    const app = await createValidationTestApp()
-    await app.init()
-
-    const response = await request(app.getHttpServer())
-      .post("/test/validation")
-      .send({ email: "private invalid email" })
-      .expect(400)
-
-    expect(validationHandler).not.toHaveBeenCalled()
-    expect(response.body).toEqual({
-      code: "VALIDATION_ERROR",
-      message: "Request validation failed",
-      requestId: response.headers["x-request-id"],
-      details: [{ code: "invalid_format", path: "email" }],
-    })
-    expect(JSON.stringify(response.body)).not.toContain("private invalid email")
-  })
-
-  it("omits unsupported validation details without breaking the error response", async () => {
-    validationHandler.mockImplementationOnce(() => {
-      throw new ZodValidationException({ issues: [null] })
-    })
-    const app = await createValidationTestApp()
-    await app.init()
-
-    const response = await request(app.getHttpServer())
-      .post("/test/validation")
-      .send({ email: "valid@example.test" })
-      .expect(400)
-
-    expect(response.body).toEqual({
-      code: "VALIDATION_ERROR",
-      message: "Request validation failed",
-      requestId: response.headers["x-request-id"],
-      details: [],
-    })
-  })
-
-  it("exposes only validation codes and nested paths from adapter errors", async () => {
-    validationHandler.mockImplementationOnce(() => {
-      throw new ZodValidationException({
-        issues: [
-          {
-            code: "invalid_type",
-            path: ["users", 0, "email"],
-            message: "private validation message",
-            input: "private input",
-          },
-        ],
-      })
-    })
-    const app = await createValidationTestApp()
-    await app.init()
-
-    const response = await request(app.getHttpServer())
-      .post("/test/validation")
-      .send({ email: "valid@example.test" })
-      .expect(400)
-
-    expect(response.body.details).toEqual([
-      { code: "invalid_type", path: "users.0.email" },
-    ])
-    expect(JSON.stringify(response.body)).not.toContain("private")
-  })
-
+describe("current user", () => {
   it("returns the authenticated identity from /api/me", async () => {
     const app = await createTestApp({
       getSession: () => Promise.resolve(createSession()),
@@ -283,7 +155,14 @@ describe("API", () => {
     })
     await app.init()
 
-    await request(app.getHttpServer()).get("/api/me").expect(403)
+    const response = await request(app.getHttpServer())
+      .get("/api/me")
+      .expect(403)
+    expect(response.body).toEqual({
+      code: "FORBIDDEN",
+      message: "Access forbidden",
+      requestId: response.headers["x-request-id"],
+    })
   })
 
   it("does not expose an invalid response or its validation details", async () => {
@@ -306,42 +185,43 @@ describe("API", () => {
   })
 })
 
-it("protects the users list before invoking its data reader", async () => {
-  const listUsers = vi.fn(async () => ({ items: [], nextCursor: null }))
-  const anonymous = await createTestApp({ listUsers })
-  await anonymous.init()
-  await request(anonymous.getHttpServer()).get("/api/users").expect(401)
-  const unverified = await createTestApp({
-    listUsers,
-    getSession: async () => createSession({ emailVerified: false }),
+describe("users list", () => {
+  it("protects the users list before invoking its data reader", async () => {
+    const readUsers = vi.fn(async () => [])
+    const anonymous = await createTestApp({ readUsers })
+    await anonymous.init()
+    await request(anonymous.getHttpServer()).get("/api/users").expect(401)
+    const unverified = await createTestApp({
+      readUsers,
+      getSession: async () => createSession({ emailVerified: false }),
+    })
+    await unverified.init()
+    await request(unverified.getHttpServer()).get("/api/users").expect(403)
+    expect(readUsers).not.toHaveBeenCalled()
   })
-  await unverified.init()
-  await request(unverified.getHttpServer()).get("/api/users").expect(403)
-  expect(listUsers).not.toHaveBeenCalled()
-})
 
-it("validates pagination before reading users and strips private fields from responses", async () => {
-  const listUsers = vi.fn(async () => ({
-    items: [{ ...createSession().user, password: "private-hash" }],
-    nextCursor: null,
-  }))
-  const app = await createTestApp({
-    listUsers,
-    getSession: async () => createSession(),
+  it("validates pagination before reading users and strips private fields from responses", async () => {
+    const readUsers = vi.fn(async () => [
+      { ...createSession().user, password: "private-hash" },
+    ])
+    const app = await createTestApp({
+      readUsers,
+      getSession: async () => createSession(),
+    })
+    await app.init()
+    for (const query of [
+      "limit=0",
+      "limit=101",
+      "limit=1.5",
+      "limit=abc",
+      "cursor=",
+    ]) {
+      await request(app.getHttpServer()).get(`/api/users?${query}`).expect(400)
+    }
+    expect(readUsers).not.toHaveBeenCalled()
+    await request(app.getHttpServer())
+      .get("/api/users?limit=2&cursor=previous")
+      .expect(200, { items: [createSession().user], nextCursor: null })
+    expect(readUsers).toHaveBeenCalledWith({ limit: 3, cursor: "previous" })
   })
-  await app.init()
-  for (const query of [
-    "limit=0",
-    "limit=101",
-    "limit=1.5",
-    "limit=abc",
-    "cursor=",
-  ]) {
-    await request(app.getHttpServer()).get(`/api/users?${query}`).expect(400)
-  }
-  expect(listUsers).not.toHaveBeenCalled()
-  await request(app.getHttpServer())
-    .get("/api/users?limit=2&cursor=previous")
-    .expect(200, { items: [createSession().user], nextCursor: null })
-  expect(listUsers).toHaveBeenCalledWith({ limit: 2, cursor: "previous" })
 })

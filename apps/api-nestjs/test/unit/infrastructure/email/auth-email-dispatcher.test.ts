@@ -1,7 +1,7 @@
 import { DEFAULT_LOCALE } from "@workspace/i18n/config"
 import { describe, expect, it } from "vitest"
-import { AuthEmailDispatcher } from "../../../../src/infrastructure/email/auth-email-dispatcher.js"
-import type { EmailEvent } from "../../../../src/infrastructure/email/auth-email-dispatcher.js"
+import { AuthEmailDispatcher } from "../../../../src/modules/identity/infrastructure/email/auth-email-dispatcher.js"
+import type { EmailEvent } from "../../../../src/shared/infrastructure/observability/email-event.js"
 
 const input = {
   kind: "verification",

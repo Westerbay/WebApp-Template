@@ -39,11 +39,12 @@ embedded copies and shared auth constraints. `api:check` detects drift.
 
 The [architecture guide](../../template/backends/rust/docs/en/docs/ARCHITECTURE.md) maps composition roots,
 independent feature modules, shared DTOs, configuration and infrastructure.
-`src/lib.rs` exposes the crate; `app.rs` assembles the router, `bootstrap.rs`
-acquires resources, and `cli/` dispatches commands. Each feature owns its routes,
-quota policy, OpenAPI paths, HTTP handlers and queries. Adding an endpoint within
-an existing feature does not require changing the application composition root
-or a separate logging inventory.
+`src/lib.rs` exposes the crate. `bootstrap/` assembles the application and owns
+startup and shutdown. `cli/` dispatches commands. Each feature keeps use cases
+and ports in `application/`, HTTP and OpenAPI in `presentation/`, and persistence
+adapters in `infrastructure.rs`. The shared verified email policy lives in
+`shared/domain/`. Run `cargo test --locked --test architecture` in this crate to
+check that each inner layer compiles without framework or adapter dependencies.
 
 ## Runtime and migrations
 
@@ -77,7 +78,7 @@ Better Auth RS is pinned to revision
 and use `--locked`. It remains an alpha dependency, not a security audit or a promise
 of compatibility with every Better Auth plugin.
 
-Public plugin adapters in `src/infrastructure/auth/signup.rs` and `src/infrastructure/auth/verification.rs` supply automatic
+Public plugin adapters in `src/shared/infrastructure/auth/signup.rs` and `src/shared/infrastructure/auth/verification.rs` supply automatic
 verification mail, block unverified signin before session issuance, enforce strict
 expiry and validate callback redirects. Exact-byte Argon2 and HIBP preserve password
 rules; rejected/unavailable reset checks consume links without changing passwords

@@ -1,0 +1,12 @@
+"use client"
+
+export { Dialog } from "./dialog"
+export { DialogClose } from "./dialog-close"
+export { DialogContent } from "./dialog-content"
+export { DialogDescription } from "./dialog-description"
+export { DialogFooter } from "./dialog-footer"
+export { DialogHeader } from "./dialog-header"
+export { DialogOverlay } from "./dialog-overlay"
+export { DialogPortal } from "./dialog-portal"
+export { DialogTitle } from "./dialog-title"
+export { DialogTrigger } from "./dialog-trigger"

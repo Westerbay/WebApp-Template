@@ -1,7 +1,7 @@
 import { cursorPaginationConstraints } from "@workspace/contracts/pagination/constraints"
 import { describe, expect, it } from "vitest"
 import { cursorPaginationSchema } from "@workspace/contracts/pagination"
-import { createCursorPage } from "../../../../src/infrastructure/pagination/cursor-page.js"
+import { createCursorPage } from "../../../../src/shared/application/pagination/cursor-page.js"
 
 it("bounds pagination parameters and rejects empty cursors", () => {
   expect(cursorPaginationSchema.parse({})).toEqual({

@@ -24,40 +24,64 @@ n’ont aucune dépendance externe ; les contrats dépendent uniquement de leurs
 propres schémas et de Zod ; les primitives UI ne dépendent pas des packages
 métier. Les packages partagés n’importent jamais les applications.
 
-Les fichiers de routes auth sont dans `apps/web/src/routes/(auth)`. Les groupes
-entre parenthèses organisent les fichiers sans ajouter de segment d’URL ni de
-layout ; les chemins internes et localisés restent inchangés. Ajouter un layout
-protégé sans chemin seulement lorsque plusieurs routes protégées nécessitent une
-vérification de session ou une structure commune.
+## Modules de l’API
 
-Les routes composent navigation, métadonnées et composants de fonctionnalités.
-Chaque fonctionnalité possède son état serveur : `queries/` contient les clés,
-lectures et options de requête réutilisables ; `mutations/` contient les écritures
-et leurs effets sur le cache. `hooks/` possède les formulaires, la navigation et
-les interactions d’écran, en consommant ces options avec TanStack Query.
-Créer ces dossiers uniquement au besoin. Les clients et mécanismes génériques de
-cache restent dans le `lib` web ; les requêtes métier restent dans leur fonctionnalité.
-Better Auth renvoie les erreurs fournisseur dans ses résultats : les consommateurs
-auth vérifient `result.error`. Seules les écritures d’identité réussies nettoient
-le cache privé, avant la navigation. La route d’accueil compose
-le résumé de compte auth et le tableau utilisateurs ; auth ne possède pas le
-dashboard. Le header applicatif compose les actions de session auth. Les règles
-de dépendances gardent chaque `features/<name>` indépendant des autres
-fonctionnalités, des routes et des composants de structure applicative. Les
-mécanismes partagés de `lib` ne dépendent ni des fonctionnalités ni de leur
-composition. Ces règles couvrent les nouveaux dossiers sans ajouter leurs noms
-à la configuration. Composer les fonctionnalités dans les routes ou la structure
-applicative ; extraire un mécanisme partagé uniquement pour un besoin commun
-concret. Les configurations restent avec le module qui les applique. Les flux
-auth et utilisateurs existants ne nécessitent aucune couche supplémentaire de
-repository ou de port.
+L’API est un monolithe modulaire. Chaque `modules/<nom>/` possède une capacité.
+`presentation` et `infrastructure` dépendent de `application`, qui dépend de
+`domain`. Créer une couche lorsqu’elle a une responsabilité.
 
-Les `modules/<name>` de l’API sont indépendants les uns des autres.
-L’infrastructure et la configuration n’importent jamais les modules applicatifs ;
-aucun de ces dossiers n’importe les points de composition du runtime ou d’OpenAPI.
-`app.ts`, `bootstrap.ts` et `openapi/` composent leurs dépendances. Les contrôles
-couvrent automatiquement les nouveaux noms de modules, tout en autorisant le
-code local au module, l’infrastructure partagée et les adaptateurs de persistance.
+1. Placer les invariants et décisions d’accès dans `domain/`. La règle de session
+   vérifiée dans `shared/domain/` sert à l’identité et aux utilisateurs.
+2. Isoler chaque opération dans `application/use-cases/`. Définir son contrat
+   d’entrée-sortie minimal dans `application/ports/`. Garder NestJS, Zod, Drizzle
+   et les types fournisseurs hors de ces couches.
+3. Implémenter le port dans `infrastructure/`. Y convertir les enregistrements.
+   Une projection de lecture peut fournir directement les champs demandés.
+4. Valider les entrées HTTP et sérialiser les DTO publics dans `presentation/`.
+   Enregistrer l’opération dans le module Nest et fournir les dépendances depuis
+   `bootstrap/`. `openapi/` utilise le même assemblage avec des adaptateurs inertes.
+
+Pour `GET /api/users`, `ListUsersUseCase` vérifie les droits avant d’appeler
+`UsersReader` et demande une ligne supplémentaire. L’adaptateur Drizzle gère le tri,
+la comparaison du curseur et l’échappement des caractères spéciaux SQL. Le cas
+d’usage construit la page. Une évolution de la requête laisse le contrôleur et
+la règle d’accès intacts.
+
+`ResolveSessionUseCase` fournit le profil vérifié à la garde et à `/api/me`.
+Une session absente produit `SessionRequiredError` (401), une adresse non vérifiée
+`EmailNotVerifiedError` (403). `CheckReadinessUseCase` encapsule les indisponibilités
+et délais dépassés dans `DependencyUnavailableError` (503). Le filtre HTTP conserve
+l’enveloppe existante avec son identifiant de requête. La cause reste interne.
+Better Auth conserve son propre format de réponse.
+
+Les modules sont indépendants. `shared/` fournit les mécanismes transversaux,
+`config/` les paramètres. Aucun des deux n’importe de module métier. Seul le code
+d’assemblage relie les services et OpenAPI.
+
+## Fonctionnalités web
+
+Dans `apps/web/src/routes`, déclarer les URL, paramètres, métadonnées et contrôles
+d’accès. Le groupe `(auth)` ne crée aucun segment d’URL. `app/` contient les
+layouts, les gardes de navigation et les pages qui assemblent les fonctionnalités.
+Le tableau de bord réunit le résumé du compte et la liste des utilisateurs.
+Le tableau est remonté lorsque l’identifiant de l’utilisateur change.
+
+Regrouper les parcours par fonctionnalité dans `features/<nom>/`. La connexion,
+l’inscription, la réinitialisation du mot de passe, la vérification de l’email
+et les actions de session partagent leur code dans `features/auth/shared/`.
+Assembler les fonctionnalités dans l’application ou les routes. Une fonctionnalité
+n’importe ni ses voisines ni la structure de l’application.
+
+- Les conteneurs relient les hooks aux props typées des vues. Les vues et leurs
+  composants affichent ces données et transmettent les événements. Définir un
+  composant par fichier TSX, y compris pour les primitives UI. Importer les
+  composants composés par leurs points d’entrée publics.
+- Les hooks gèrent les abonnements, formulaires, interactions et la navigation.
+  Placer les calculs purs dans le `lib/` de la fonctionnalité, les hooks génériques
+  dans `src/hooks/` et les clients, le cache et le routage partagés dans `src/lib/`.
+- `queries/` regroupe les lectures et clés de cache. `mutations/` porte les écritures
+  et leurs effets sur le cache. Vérifier `result.error` de Better Auth. Seules les
+  transitions d’identité réussies vident le cache privé avant la navigation.
 
 ## Flux des requêtes et de l’identité
 
@@ -106,11 +130,12 @@ Le constructeur de page partagé renvoie `{ items, nextCursor }`. La recherche
 utilise une correspondance paramétrée insensible à la casse et traite les
 caractères joker littéralement.
 
-Le hook web enveloppe `useInfiniteQuery` ; les clés de requête incluent la taille
-de page et la recherche appliquée. La fonctionnalité d’exemple possède le délai
-de recherche, la navigation en cache, la nouvelle tentative et le rendu du tableau.
-Un changement de recherche réinitialise la navigation. Ce contrat de curseur
-n’implique ni nombre total ni accès aléatoire aux pages.
+`useUsersSearch` temporise la recherche et réinitialise la navigation quand le
+filtre change. `useUsersPagination` gère les pages en cache et les nouvelles
+tentatives avec `useCursorInfiniteQuery`. Les clés de requête incluent la taille
+de page et la recherche appliquée. `useUsersTable` fournit à la vue les colonnes
+et le modèle de lignes de TanStack Table. La pagination par curseur ne fournit
+ni le nombre total de résultats ni un accès direct à une page arbitraire.
 
 ## Localisation et email
 
@@ -135,7 +160,7 @@ email et ferme les ressources. Les CLI de migration et de données de test
 refusent les bases distantes ou non vérifiées avant de se connecter.
 
 Le point d’entrée du processus installe les gestionnaires de signaux d’arrêt
-après le démarrage de l’API par `bootstrap.ts`. Le démarrage valide la
+après le démarrage de l’API par `bootstrap/server.ts`. Le démarrage valide la
 configuration avant d’acquérir des ressources et utilise le même nettoyage
 idempotent en cas d’échec que lors d’un arrêt normal : arrêter HTTP, terminer
 les envois email, fermer le serveur et le registre de métriques, puis Valkey et

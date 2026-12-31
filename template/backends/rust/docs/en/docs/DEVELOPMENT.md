@@ -36,6 +36,16 @@ migrations and runtime configuration. Artifacts go beneath `output/`.
 No test reads a real environment file or uses production SMTP/HIBP credentials.
 Development/tests stay offline for HIBP; its HTTP adapter uses a loopback fixture.
 
+`pnpm boundaries:check` builds shared packages through Turbo before checking
+TypeScript imports.
+`pnpm project:check` also checks TSX components using the TypeScript AST.
+Pass data and actions into views and components through props. The checks reject
+direct `fetch` calls and imports of HTTP clients or feature queries from those
+files. `pnpm tooling:test` exercises the TSX rules.
+
+From `apps/api`, `cargo test --locked --test architecture` compiles the inner
+modules in isolation without Axum, SeaORM or a server. It runs in `pnpm check`.
+
 The template ships one initial migration, `202610190001_initial.sql`, for identity
 and shared quotas. Its consolidated checksum replaces the earlier prototype history;
 use a fresh disposable local database if you had applied that history. No automatic

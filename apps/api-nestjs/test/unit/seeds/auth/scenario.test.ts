@@ -86,7 +86,7 @@ async function runPrepared(scenario: SeedScenario, clean = false) {
   await operation()
 }
 
-describe("auth seed scenario", () => {
+describe("auth fixture updates", () => {
   it("hashes every password before atomically replacing fixtures", async () => {
     const fixtureStore = createStore()
     await runPrepared(createAuthSeedScenario(fixtureStore.store, hashPassword))
@@ -111,6 +111,21 @@ describe("auth seed scenario", () => {
     )
   })
 
+  it("cleans recognized fixtures while preserving other users", async () => {
+    const fixtureStore = createStore([
+      existingFixture(0),
+      existingFixture(1),
+      { id: "other", email: "other@example.test", name: "Other", accounts: [] },
+    ])
+    await runPrepared(
+      createAuthSeedScenario(fixtureStore.store, hashPassword),
+      true
+    )
+    expect([...fixtureStore.users.keys()]).toEqual(["other@example.test"])
+  })
+})
+
+describe("auth fixture preflight failures", () => {
   it.each([
     { ...existingFixture(0), id: "lookalike-user" },
     {
@@ -148,18 +163,5 @@ describe("auth seed scenario", () => {
     ).rejects.toThrow("hash failed")
     expect(fixtureStore.replaceRecognized).not.toHaveBeenCalled()
     expect(fixtureStore.removeRecognized).not.toHaveBeenCalled()
-  })
-
-  it("cleans recognized fixtures while preserving other users", async () => {
-    const fixtureStore = createStore([
-      existingFixture(0),
-      existingFixture(1),
-      { id: "other", email: "other@example.test", name: "Other", accounts: [] },
-    ])
-    await runPrepared(
-      createAuthSeedScenario(fixtureStore.store, hashPassword),
-      true
-    )
-    expect([...fixtureStore.users.keys()]).toEqual(["other@example.test"])
   })
 })

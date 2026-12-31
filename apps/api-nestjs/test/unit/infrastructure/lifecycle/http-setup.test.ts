@@ -1,7 +1,7 @@
 import { ExpressAdapter } from "@nestjs/platform-express"
 import { expect, it, vi } from "vitest"
-import { createApiApp } from "../../../../src/app.js"
-import { createApiMetrics } from "../../../../src/infrastructure/observability/metrics.js"
+import { createApiApp } from "../../../../src/bootstrap/create-app.js"
+import { createApiMetrics } from "../../../../src/shared/infrastructure/observability/metrics.js"
 
 it("closes an acquired Nest adapter when HTTP middleware setup fails", async () => {
   const failure = new Error("middleware setup failed")
@@ -17,8 +17,8 @@ it("closes an acquired Nest adapter when HTTP middleware setup fails", async () 
       createApiApp({
         authHandler: (_request, response) => response.sendStatus(404),
         getSession: async () => null,
-        listUsers: async () => ({ items: [], nextCursor: null }),
-        databaseReady: async () => {},
+        readUsers: async () => [],
+        readinessProbe: async () => {},
         metrics,
       })
     ).rejects.toBe(failure)

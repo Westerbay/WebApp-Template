@@ -1,5 +1,10 @@
 import { resolve } from "node:path"
 
+const apiSource = "^apps/api(?:-nestjs|-rust)?/src/"
+const apiLayer = apiSource + "(?:shared|modules/[^/]+)/"
+const webSource = "^apps/web/src/"
+const webComposition = "(?:app/|routes/|router\\.tsx?$|server\\.ts$)"
+
 export default {
   forbidden: [
     {
@@ -25,9 +30,9 @@ export default {
       severity: "error",
       comment:
         "Shared web mechanisms cannot depend on features or page composition.",
-      from: { path: "^apps/web/src/lib/" },
+      from: { path: webSource + "(?:lib|hooks)/" },
       to: {
-        path: "^apps/web/src/(?:features/|components/|routes/|router\\.tsx$|server\\.ts$)",
+        path: webSource + "(?:features/|" + webComposition + ")",
       },
     },
     {
@@ -37,7 +42,7 @@ export default {
         "Features are composed by routes and the application shell, never the reverse.",
       from: { path: "^apps/web/src/features/" },
       to: {
-        path: "^apps/web/src/(?:components/|routes/|router\\.tsx$|server\\.ts$)",
+        path: webSource + webComposition,
       },
     },
     {
@@ -52,6 +57,54 @@ export default {
       },
     },
     {
+      name: "web-view-no-data-access",
+      severity: "error",
+      comment: "Pass data and actions to views through props.",
+      from: { path: webSource + "(?:.*\\.view|.*/components/.*)\\.tsx$" },
+      to: {
+        path: "^apps/web/src/(?:lib/(?:api/client|auth/auth-client|query/)|features/.*/(?:queries|mutations)/)|(?:^|/node_modules/)(?:@tanstack/react-query|better-auth|openapi-fetch)(?:/|$)",
+      },
+    },
+    {
+      name: "api-domain-inward",
+      severity: "error",
+      comment:
+        "Keep domain rules independent of frameworks, transport and application code.",
+      from: { path: apiLayer + "domain/" },
+      to: { pathNot: apiLayer + "domain/" },
+    },
+    {
+      name: "api-application-inward",
+      severity: "error",
+      comment: "Use cases depend on domain rules, ports and standalone types.",
+      from: { path: apiLayer + "application/" },
+      to: {
+        pathNot:
+          apiLayer +
+          "(?:application|domain)/|^packages/(?:core/src/|contracts/src/pagination\\.types\\.ts$)",
+      },
+    },
+    {
+      name: "api-presentation-no-adapters",
+      severity: "error",
+      comment:
+        "Inject application operations into controllers instead of querying storage.",
+      from: { path: apiLayer + "presentation/" },
+      to: {
+        path:
+          apiLayer +
+          "infrastructure/|^packages/database/|(?:^|/node_modules/)drizzle-orm(?:/|$)",
+      },
+    },
+    {
+      name: "api-infrastructure-no-presentation",
+      severity: "error",
+      comment:
+        "Adapters implement application ports without depending on HTTP handlers.",
+      from: { path: apiLayer + "infrastructure/" },
+      to: { path: apiLayer + "presentation/" },
+    },
+    {
       name: "api-no-web",
       severity: "error",
       from: { path: "^apps/api(?:-nestjs|-rust)?/src/" },
@@ -61,7 +114,7 @@ export default {
       name: "api-modules-independent",
       severity: "error",
       comment:
-        "Compose API modules in the application; share generic mechanisms through infrastructure or packages.",
+        "Compose API modules in the application; share generic mechanisms through shared or packages.",
       from: { path: "^apps/api(?:-nestjs|-rust)?/src/modules/([^/]+)/" },
       to: {
         path: "^apps/api(?:-nestjs|-rust)?/src/modules/",
@@ -72,9 +125,9 @@ export default {
       name: "api-support-no-modules",
       severity: "error",
       comment:
-        "Infrastructure and configuration cannot depend on application modules.",
+        "Shared code and configuration cannot depend on application modules.",
       from: {
-        path: "^apps/api(?:-nestjs|-rust)?/src/(?:infrastructure|config)/",
+        path: apiSource + "(?:shared|config)/",
       },
       to: { path: "^apps/api(?:-nestjs|-rust)?/src/modules/" },
     },
@@ -82,12 +135,12 @@ export default {
       name: "api-no-composition-dependencies",
       severity: "error",
       comment:
-        "Modules, infrastructure and configuration cannot import runtime or OpenAPI composition.",
+        "Modules, shared code and configuration cannot import runtime or OpenAPI composition.",
       from: {
-        path: "^apps/api(?:-nestjs|-rust)?/src/(?:modules|infrastructure|config)/",
+        path: apiSource + "(?:modules|shared|config)/",
       },
       to: {
-        path: "^apps/api(?:-nestjs|-rust)?/src/(?:app\\.ts$|bootstrap\\.ts$|index\\.ts$|openapi/)",
+        path: apiSource + "(?:bootstrap/|index\\.ts$|openapi/)",
       },
     },
     {
@@ -121,6 +174,7 @@ export default {
     },
   ],
   options: {
+    exclude: { path: "^apps/api(?:-rust)?/target(?:/|$)" },
     doNotFollow: {
       path: "(^|/)(?:node_modules|dist|test|generated|\\.output|\\.tanstack)(?:/|$)",
     },

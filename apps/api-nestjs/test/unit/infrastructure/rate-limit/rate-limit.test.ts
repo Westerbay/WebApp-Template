@@ -1,11 +1,11 @@
 import request from "supertest"
 import { afterEach, describe, expect, it } from "vitest"
 
-import { createApiApp } from "../../../../src/app.js"
-import { apiRateLimitConfig } from "../../../../src/infrastructure/rate-limit/rate-limit.config.js"
+import { createApiApp } from "../../../../src/bootstrap/create-app.js"
+import { apiRateLimitConfig } from "../../../../src/shared/presentation/decorators/rate-limit.config.js"
 import type { INestApplication } from "@nestjs/common"
 import type { RequestHandler } from "express"
-import type { AuthSession } from "../../../../src/infrastructure/auth/session.js"
+import type { AuthSession } from "../../../../src/modules/identity/application/ports/session-reader.port.js"
 
 const openApps = new Set<INestApplication>()
 const inertAuthHandler: RequestHandler = (_request, response) =>
@@ -27,8 +27,8 @@ async function createRateLimitTestApp(
   const app = await createApiApp({
     authHandler,
     getSession: () => Promise.resolve(authenticatedSession),
-    listUsers: async () => ({ items: [], nextCursor: null }),
-    databaseReady: () => Promise.resolve(),
+    readUsers: async () => [],
+    readinessProbe: () => Promise.resolve(),
   })
   openApps.add(app)
   await app.init()
