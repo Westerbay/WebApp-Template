@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query"
 import { expect, it, vi } from "vitest"
 import { clearPrivateCache } from "@/lib/query/private-cache"
 
-it("cancels private requests and removes their data while preserving public queries", async () => {
+function createPopulatedQueryClient() {
   const queryClient = new QueryClient()
   queryClient.setQueryData(["private", "auth", "current-user"], {
     id: "user-a",
@@ -14,6 +14,11 @@ it("cancels private requests and removes their data while preserving public quer
     ownerId: "user-a",
   })
   queryClient.setQueryData(["public", "project"], { name: "Public project" })
+  return queryClient
+}
+
+it("cancels private requests and removes their data while preserving public queries", async () => {
+  const queryClient = createPopulatedQueryClient()
   const publicAborted = vi.fn()
   let finishPublicRequest: (value: string) => void = () => {
     throw new Error("Public request not started")

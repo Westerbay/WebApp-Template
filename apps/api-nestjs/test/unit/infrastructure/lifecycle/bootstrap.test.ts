@@ -1,5 +1,3 @@
-import { once } from "node:events"
-import { createServer } from "node:net"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createDatabase } from "@workspace/database"
 import { createApiApp } from "../../../../src/bootstrap/create-app.js"
@@ -8,6 +6,11 @@ import { AuthEmailDispatcher } from "../../../../src/modules/identity/infrastruc
 import { createApiMetrics } from "../../../../src/shared/infrastructure/observability/metrics.js"
 import { startMetricsServer } from "../../../../src/shared/infrastructure/observability/server.js"
 import { createValkey } from "../../../../src/shared/infrastructure/valkey/valkey.js"
+import {
+  enabledInfrastructure,
+  environment,
+  withOccupiedPort,
+} from "./bootstrap-fixtures.js"
 
 const state = vi.hoisted(() => {
   const cleanup: Array<() => Promise<unknown>> = []
@@ -160,20 +163,6 @@ vi.mock(
 )
 
 const closeEmails = AuthEmailDispatcher.prototype.close
-const environment = {
-  APP_ENV: "test",
-  NODE_ENV: "production",
-  BETTER_AUTH_SECRET: "isolated-bootstrap-fixture-not-for-production",
-  BETTER_AUTH_URL: "http://127.0.0.1:3001",
-  WEB_URL: "http://127.0.0.1:3000",
-  DATABASE_URL: "postgresql://fixture:fixture@127.0.0.1:1/fixture",
-}
-const enabledInfrastructure = {
-  ...environment,
-  VALKEY_ENABLED: "true",
-  VALKEY_URL: "redis://127.0.0.1:1",
-  METRICS_ENABLED: "true",
-}
 
 beforeEach(() => {
   state.closed.length = 0
@@ -311,15 +300,9 @@ it("releases the metrics registry and dependencies even if its listener cannot c
 it.each(["api", "metrics"] as const)(
   "releases resources after a real %s listener port conflict",
   async (listenerKind) => {
-    const occupied = createServer()
-    try {
-      occupied.listen(0, "127.0.0.1")
-      await once(occupied, "listening")
-      const address = occupied.address()
-      if (!address || typeof address === "string")
-        throw new Error("Missing fixture port")
-      if (listenerKind === "api") state.listenPort = address.port
-      else state.metricsPort = address.port
+    await withOccupiedPort(async (port, occupied) => {
+      if (listenerKind === "api") state.listenPort = port
+      else state.metricsPort = port
 
       await expect(startApi(enabledInfrastructure)).rejects.toMatchObject({
         code: "EADDRINUSE",
@@ -332,15 +315,6 @@ it.each(["api", "metrics"] as const)(
         "database",
       ])
       expect(occupied.listening).toBe(true)
-    } finally {
-      if (occupied.listening) {
-        await new Promise<void>((resolve, reject) => {
-          occupied.close((error) => {
-            if (error) reject(error)
-            else resolve()
-          })
-        })
-      }
-    }
+    })
   }
 )

@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test"
 import { authPasswordConstraints } from "@workspace/contracts/auth/constraints"
 import * as m from "@workspace/i18n/messages"
 import { locales, localizeHref } from "@workspace/i18n/runtime"
+import type { Page } from "@playwright/test"
 
 const directory = process.env.HTML_CHECK_DOCUMENTS
 if (!directory) throw new Error("Run pnpm test:html")
@@ -13,6 +14,33 @@ test.beforeEach(async ({ context }) => {
   await context.route("**/api/**", (route) => route.abort())
 })
 
+async function mockDashboard(page: Page) {
+  const user = {
+    id: "html-fixture",
+    name: "HTML Fixture",
+    email: "fixture@example.test",
+    emailVerified: true,
+  }
+  const responses: {
+    identityStatus: number
+    users: "list" | "empty" | "error"
+  } = { identityStatus: 200, users: "list" }
+  await page.route("**/api/me", (route) =>
+    route.fulfill({ status: responses.identityStatus, json: user })
+  )
+  await page.route(/\/api\/users(?:\?.*)?$/, (route) =>
+    responses.users === "error"
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({
+          json: {
+            items: responses.users === "list" ? [user] : [],
+            nextCursor: null,
+          },
+        })
+  )
+  return { user, responses }
+}
+
 for (const locale of locales) {
   const href = (path: string) => localizeHref(path, { locale })
   async function save(name: string, html: string) {
@@ -20,7 +48,7 @@ for (const locale of locales) {
     await writeFile(join(directory!, `${locale}-${name}.html`), html)
   }
 
-  test(`public responses and hydrated routes (${locale})`, async ({ page }) => {
+  async function checkPublicRoutes(page: Page) {
     const cases = [
       ["sign-in", "/sign-in", m.sign_in_title({}, { locale })],
       ["sign-up", "/sign-up", m.sign_up_title({}, { locale })],
@@ -66,7 +94,9 @@ for (const locale of locales) {
         await save(`${name}-dom`, await page.content())
       })
     }
-    // The forgot-password view is also reached through client navigation.
+  }
+
+  async function checkPasswordResetNavigation(page: Page) {
     await page.goto(href("/sign-in"))
     await page
       .getByRole("link", { name: m.forgot_password({}, { locale }) })
@@ -97,6 +127,11 @@ for (const locale of locales) {
       page.getByText(m.email_request_received({}, { locale }), { exact: true })
     ).toBeVisible()
     await save("request-confirmation-dom", await page.content())
+  }
+
+  test(`public responses and hydrated routes (${locale})`, async ({ page }) => {
+    await checkPublicRoutes(page)
+    await checkPasswordResetNavigation(page)
   })
 
   test(`password validation feedback (${locale})`, async ({ page }) => {
@@ -124,24 +159,7 @@ for (const locale of locales) {
   })
 
   test(`protected table and failure states (${locale})`, async ({ page }) => {
-    const user = {
-      id: "html-fixture",
-      name: "HTML Fixture",
-      email: "fixture@example.test",
-      emailVerified: true,
-    }
-    let identityStatus = 200
-    let state: "list" | "empty" | "error" = "list"
-    await page.route("**/api/me", (route) =>
-      route.fulfill({ status: identityStatus, json: user })
-    )
-    await page.route(/\/api\/users(?:\?.*)?$/, (route) =>
-      state === "error"
-        ? route.fulfill({ status: 503 })
-        : route.fulfill({
-            json: { items: state === "list" ? [user] : [], nextCursor: null },
-          })
-    )
+    const { user, responses } = await mockDashboard(page)
     const response = await page.goto(href("/"))
     expect(response?.status()).toBe(200)
     await save("home-shell", await response!.text())
@@ -153,25 +171,25 @@ for (const locale of locales) {
     await expect(page.getByRole("table").getByText(user.email)).toBeVisible()
     await save("home-list-dom", await page.content())
 
-    state = "empty"
+    responses.users = "empty"
     await page.reload()
     await expect(
       page.getByRole("cell", { name: m.users_empty({}, { locale }) })
     ).toBeVisible()
     await save("home-empty-dom", await page.content())
-    state = "error"
+    responses.users = "error"
     await page.reload()
     await expect(
       page.getByText(m.users_error({}, { locale }), { exact: true })
     ).toBeVisible()
     await save("home-table-error-dom", await page.content())
-    identityStatus = 503
+    responses.identityStatus = 503
     await page.reload()
     await expect(
       page.getByRole("heading", { name: m.page_error_title({}, { locale }) })
     ).toBeVisible()
     await save("home-error-dom", await page.content())
-    identityStatus = 401
+    responses.identityStatus = 401
     await page.goto(href("/"))
     await expect(
       page.getByRole("heading", { name: m.sign_in_title({}, { locale }) })
