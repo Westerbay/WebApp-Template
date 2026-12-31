@@ -15,6 +15,10 @@ This source repository ships NestJS and Rust alternatives. Keep both API paths
 and the generated `apps/api` projects working. Align the English and French
 guides, including `template/backends/rust/docs/` and `template/locales/fr/`.
 Run `pnpm template:check` after changing paths or template output.
+Maintain the six GitHub templates here. Keep the README creation links aligned
+with `scripts/template-profiles.mjs`. Stable tags publish the validated ZIPs to
+the generated repositories. Direct changes there block the next sync.
+See [distribution and recovery](template/README.md#github-template-repositories).
 
 <!-- template-maintainers:end -->
 

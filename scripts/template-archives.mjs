@@ -3,7 +3,7 @@ import { readdir, readFile, stat, writeFile } from "node:fs/promises"
 import { resolve } from "node:path"
 import { zipSync } from "fflate"
 import { generateTemplate } from "./template-generator.mjs"
-import { templateProfiles } from "./template-profiles.mjs"
+import { artifactId, templateProfiles } from "./template-profiles.mjs"
 
 export async function createTemplateArchive({
   output,
@@ -11,7 +11,7 @@ export async function createTemplateArchive({
   backend = "nestjs",
 }) {
   const directory = resolve(output)
-  const id = backend === "nestjs" ? profile : `${profile}-${backend}`
+  const id = artifactId(profile, backend)
   const project = await generateTemplate({
     output: resolve(directory, id),
     profile,

@@ -20,7 +20,8 @@ import { execFileSync } from "node:child_process"
 import { createRequire } from "node:module"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { buildUrlPatterns } from "../../packages/i18n/routing-config.mjs"
-import { templateProfiles } from "../template-profiles.mjs"
+import { templateProfiles, templateVariants } from "../template-profiles.mjs"
+import { unpackTemplate } from "../template-sync.mjs"
 import { generateTemplate } from "../template-generator.mjs"
 import { projectBackendPaths } from "../template-files.mjs"
 import { createTemplateArchive } from "../template-archives.mjs"
@@ -47,6 +48,11 @@ for (const { id, locales, docsLocale } of templateProfiles) {
         profile: id,
       })
       assert.equal(basename(archive), `webapp-template-${id}.zip`)
+      unpackTemplate(
+        directory,
+        join(temporary, "publish"),
+        templateVariants.find((variant) => variant.artifact === id)
+      )
       const archiveBytes = await readFile(archive)
       const entries = unzipSync(archiveBytes)
       const names = Object.keys(entries)
@@ -210,6 +216,7 @@ for (const { id, locales, docsLocale } of templateProfiles) {
       }
       assert.ok(readme.includes("packages/i18n"))
       assert.ok(readme.includes("https://github.com/Westerbay/WebApp-Template"))
+      assert.doesNotMatch(readme, /Westerbay\/template-[\w-]+\/generate/)
       assert.equal(
         await readFile(join(output, ".github/workflows/ci.yml"), "utf8"),
         projectBackendPaths(
@@ -221,6 +228,8 @@ for (const { id, locales, docsLocale } of templateProfiles) {
         ".env",
         ".git",
         "scripts/template-create.mjs",
+        "scripts/template-sync.mjs",
+        "scripts/template-extract.py",
         ".github/workflows/templates.yml",
         ".github/workflows/template-validation.yml",
         ".github/workflows/template-release.yml",

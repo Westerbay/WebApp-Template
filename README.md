@@ -4,6 +4,28 @@ A reusable TypeScript web application with email/password authentication,
 cursor pagination, guarded local development tools and a provisioned observability
 stack for logs, metrics, dashboards and alerts.
 
+<!-- template-maintainers:start -->
+
+## Create your repository
+
+Choose a language and backend. GitHub opens its creation form with the matching
+project from the latest stable release. Each project includes one API in
+`apps/api` and the shared web app.
+
+| Language           | NestJS                                                                                                                                                                                           | Rust (Axum)                                                                                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| English            | [![Create a NestJS project in English](https://img.shields.io/badge/NestJS-EN-9F1239?style=for-the-badge&logo=github)](https://github.com/Westerbay/template-nestjs-en/generate)                 | [![Create a Rust project in English](https://img.shields.io/badge/Rust-EN-92400E?style=for-the-badge&logo=github)](https://github.com/Westerbay/template-rust-en/generate)                 |
+| Français           | [![Créer un projet NestJS en français](https://img.shields.io/badge/NestJS-FR-9F1239?style=for-the-badge&logo=github)](https://github.com/Westerbay/template-nestjs-fr/generate)                 | [![Créer un projet Rust en français](https://img.shields.io/badge/Rust-FR-92400E?style=for-the-badge&logo=github)](https://github.com/Westerbay/template-rust-fr/generate)                 |
+| English + Français | [![Create a bilingual NestJS project](https://img.shields.io/badge/NestJS-EN_%2B_FR-9F1239?style=for-the-badge&logo=github)](https://github.com/Westerbay/template-nestjs-multilingual/generate) | [![Create a bilingual Rust project](https://img.shields.io/badge/Rust-EN_%2B_FR-92400E?style=for-the-badge&logo=github)](https://github.com/Westerbay/template-rust-multilingual/generate) |
+
+For a specific version, download a `webapp-template-*.zip` from
+[Releases](https://github.com/Westerbay/WebApp-Template/releases).
+GitHub's **Source code** downloads include both backends and the generator.
+Follow the README in your new project for setup. The instructions below cover
+the source repository with NestJS.
+
+<!-- template-maintainers:end -->
+
 ## Stack
 
 Node.js 24.22.1, pnpm 12.11.2, Turborepo, NestJS 11/Express, TanStack Start/Router/Query/Form,

@@ -8,6 +8,8 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { generateTemplate } from "../template-generator.mjs"
 import { createTemplateArchive } from "../template-archives.mjs"
+import { templateVariants } from "../template-profiles.mjs"
+import { unpackTemplate } from "../template-sync.mjs"
 
 test("rejects an unknown backend before creating a project", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "template-backend-"))
@@ -33,8 +35,17 @@ for (const profile of ["en", "fr", "multilingual"]) {
       archive,
       join(directory, `webapp-template-${profile}-rust.zip`)
     )
+    unpackTemplate(
+      directory,
+      join(directory, "publish"),
+      templateVariants.find((variant) => variant.artifact === `${profile}-rust`)
+    )
     const entries = unzipSync(await readFile(archive))
     const text = (path) => Buffer.from(entries[path]).toString("utf8")
+    assert.doesNotMatch(
+      text("README.md"),
+      /Westerbay\/template-[\w-]+\/generate/
+    )
     for (const required of [
       "apps/api/Cargo.toml",
       "apps/api/Cargo.lock",
@@ -73,6 +84,7 @@ for (const profile of ["en", "fr", "multilingual"]) {
       assert.ok(!/^apps\/api\/.*\.(?:ts|js)$/.test(name), name)
       assert.ok(!/^apps\/api-(?:nestjs|rust)\//.test(name), name)
       assert.ok(!name.startsWith("scripts/template-"), name)
+      assert.ok(!name.startsWith(".github/workflows/template"), name)
       assert.ok(!name.startsWith("infra/images/grafana/"), name)
       assert.ok(
         !name.includes("/node_modules/") && !name.includes("/target/"),

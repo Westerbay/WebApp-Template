@@ -55,7 +55,7 @@ jobs:
       - name: Generate source ZIP
         run: node scripts/template-archives.mjs --profile "$PROFILE_ID" --backend "$BACKEND" --output output/templates
       - name: Extract the ZIP for validation
-        run: python3 -m zipfile --extract "output/templates/webapp-template-$ARTIFACT_ID.zip" "output/validate-$ARTIFACT_ID"
+        run: python3 scripts/template-extract.py "output/templates/webapp-template-$ARTIFACT_ID.zip" "output/validate-$ARTIFACT_ID"
       - name: Cache extracted project dependencies
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:

@@ -10,7 +10,8 @@ generation scripts and their tests, the distribution workflow, template commands
 and archive-only dependencies.
 
 Install the source repository dependencies with `pnpm install --frozen-lockfile`
-before running the commands below.
+before running the commands below. The full distribution checks also require
+Git and Python 3.
 
 ## Language profiles and archives
 
@@ -72,7 +73,8 @@ release workflow's expected archive count. Application libraries with language-s
 
 ## Ownership and generated files
 
-`scripts/template-profiles.mjs` owns the three supported profiles.
+`scripts/template-profiles.mjs` maps each language and backend to its CI entry,
+archive name and GitHub repository.
 `template-generator.mjs` validates catalogs, routes and documentation before
 creating output. `template-files.mjs` selects and copies source files.
 `template-archives.mjs` packages a freshly generated project before installation.
@@ -98,8 +100,8 @@ link destinations with the source. They do not assess prose meaning; review tran
 their source and preserve the same scope instead of appending a second history.
 A `<!-- template-maintainers:start -->` /
 `<!-- template-maintainers:end -->` block marks the source README's maintenance
-link; the generator omits this block. Keep distribution procedures in this guide,
-not in application documentation.
+links and creation buttons. The generator omits these blocks. Keep distribution
+procedures in this guide.
 
 ## Distribution validation
 
@@ -129,11 +131,12 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The example version must be unused. The release contains `webapp-template-en.zip`,
-`webapp-template-fr.zip` and `webapp-template-multilingual.zip`. Download those assets;
-GitHub's automatic `Source code` archives contain the maintainer repository.
+Choose an unused version. The six assets follow the naming convention
+`webapp-template-<profile>.zip` for NestJS and
+`webapp-template-<profile>-rust.zip` for Rust. GitHub's automatic
+`Source code` archives contain the maintainer repository.
 
-Only the tag publication job has repository write access. It verifies the remote
+Only the tag publication job has write access to this repository. It verifies the remote
 tag exists, downloads the tested ZIPs without decompressing them, checks archive integrity, creates a draft,
 uploads all assets, then publishes it with generated release notes. A failed
 upload leaves a draft rather than publishing an incomplete release. Existing
@@ -145,6 +148,46 @@ Missing or empty ZIPs produce an explicit error. A workflow correction must be
 included in the tagged commit: rerunning an old tag uses its original workflow.
 Publish a new unused version after merging the correction; do not move an
 existing release tag.
+
+## GitHub template repositories
+
+The [source README](../README.md#create-your-repository) links directly to the
+GitHub creation form for each variant. Keep **Template repository** disabled on
+`Westerbay/WebApp-Template` and enabled on the six public destinations. GitHub
+copies the chosen project's files into an independent repository. Updates to
+these six templates leave existing applications unchanged.
+
+After a stable `vX.Y.Z` release, `sync-templates` downloads the same six tested
+ZIPs from the release run. It checks every archive, backend, locale selection
+and remote branch before pushing to any destination. Each update adds a commit
+on `main` whose tree matches the corresponding ZIP, including dotfiles and
+the application's CI. Edit the source and release a new version to make changes.
+
+### Installation
+
+1. List the destination names with `node scripts/template-profiles.mjs --repositories v1.0.0`.
+   Create any missing repositories under Westerbay as empty public repositories
+   with `main` as the default branch. Keep each README button aligned with its
+   `https://github.com/Westerbay/<repository>/generate` URL.
+2. Install the private **Westerbay Template Publisher** GitHub App on those
+   repositories only. Grant read and write access to **Contents** and **Workflows**
+   so the App can publish the bundled CI files. Keep the source outside the
+   installation. The workflow requests a short-lived token scoped to the targets.
+3. Configure the source repository's Actions variable `TEMPLATE_APP_CLIENT_ID`
+   and secret `TEMPLATE_APP_PRIVATE_KEY`. Store the PEM only in a secure secret
+   store. Keep keys out of Git, logs and command arguments.
+4. After the first successful sync, enable **Template repository** on each
+   destination. Verify that every README button selects its corresponding
+   template in GitHub before disabling that option on the source.
+
+### Recovery
+
+If synchronization fails, the ZIPs remain available on the release. Fix access
+or installation issues and rerun the failed job on the original Actions run.
+It skips repositories already at the same version and tree. It stops on an
+older version, different content for the same tag or an unexpected commit on
+`main`. Inspect the affected destination and preserve any manual work before
+recovery. Never force-push a generated repository or move a release tag.
 
 ## Distributed quality guardrails
 

@@ -32,8 +32,15 @@ ZIPs before publication. It reuses the tag's published release, or resumes its s
 draft, before creating a new draft. Uploads and publication target that release's
 ID. A retry skips identical assets and refuses to overwrite different or incomplete
 files; resolve those conflicts before retrying. Existing duplicate drafts are not
-deleted automatically. Run `node --test scripts/test/template-release.test.mjs`
-to check publication paths without contacting GitHub.
+deleted automatically.
+
+Stable tags also update the six [GitHub template repositories](../template/README.md#github-template-repositories)
+from the validated ZIPs. Test release recovery and Git pushes against temporary
+local repositories with Git, Python 3 and the installed workspace dependencies.
+
+```sh
+node --test scripts/test/template-release.test.mjs scripts/test/template-sync.test.mjs
+```
 
 <!-- template-maintainers:end -->
 

@@ -20,6 +20,8 @@ jobs:
     needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      repositories: ${{ steps.targets.outputs.repositories }}
     permissions:
       contents: write
     steps:
@@ -56,3 +58,45 @@ jobs:
             python3 -c 'import sys, zipfile; assert zipfile.ZipFile(sys.argv[1]).testzip() is None' "$asset"
           done
           node scripts/template-release.mjs "${assets[@]}"
+      - name: Select GitHub templates for stable releases
+        id: targets
+        run: |
+          targets=$(node scripts/template-profiles.mjs --repositories "$GITHUB_REF_NAME")
+          echo "repositories=$targets" >> "$GITHUB_OUTPUT"
+
+  sync-templates:
+    needs: publish-release
+    if: github.repository == 'Westerbay/WebApp-Template' && needs.publish-release.outputs.repositories != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: sync-github-templates
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: webapp-template-*.zip
+          path: release
+          merge-multiple: true
+          skip-decompress: true
+      - name: Request write access to the generated repositories only
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.TEMPLATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.TEMPLATE_APP_PRIVATE_KEY }}
+          owner: Westerbay
+          repositories: ${{ needs.publish-release.outputs.repositories }}
+          permission-contents: write
+          permission-workflows: write
+      - name: Fast-forward GitHub templates from the tested ZIPs
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GIT_TERMINAL_PROMPT: "0"
+        run: node scripts/template-sync.mjs
