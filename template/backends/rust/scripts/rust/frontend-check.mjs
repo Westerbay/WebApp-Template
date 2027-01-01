@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { mkdir, open, readFile } from "node:fs/promises"
+import { mkdir, open, readFile, rm } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { createServer } from "node:net"
 import { join } from "node:path"
@@ -119,6 +119,43 @@ async function stop(child) {
     await exited
   }
 }
+const previewDirectory = join(root, "apps/web/.output", project)
+
+async function startPreview(api, webPort) {
+  // Vite embeds the fixture API origin at build time. Keep that build separate
+  // from dist and serve it without the dev server's dynamic module imports.
+  const cwd = join(root, "apps/web")
+  const env = { ...process.env, VITE_API_URL: api }
+  const cli = "node_modules/vite/bin/vite.js"
+  const config = [
+    "--config",
+    "vite.e2e.config.ts",
+    "--outDir",
+    previewDirectory,
+  ]
+  const log = join(output, "vite.log")
+  await run(process.execPath, [cli, "build", ...config], { cwd, env, log })
+  const file = await open(log, "a")
+  try {
+    return spawn(
+      process.execPath,
+      [
+        cli,
+        "preview",
+        ...config,
+        "--host",
+        "127.0.0.1",
+        "--port",
+        String(webPort),
+        "--strictPort",
+      ],
+      { cwd, env, stdio: ["ignore", file.fd, file.fd] }
+    )
+  } finally {
+    await file.close()
+  }
+}
+
 const results = []
 let browser
 try {
@@ -168,22 +205,7 @@ try {
       RUST_AUTH_TEST_WEB_PORT: String(webPort),
       RUST_AUTH_TEST_BASE_LOCALE: settings.baseLocale,
     }
-    const log = await open(join(output, "vite.log"), "a")
-    const vite = spawn(
-      process.execPath,
-      [
-        "node_modules/vite/bin/vite.js",
-        "--config",
-        "vite.e2e.config.ts",
-        "--port",
-        String(webPort),
-      ],
-      {
-        cwd: join(directory, "apps/web"),
-        env: { ...process.env, VITE_API_URL: api },
-        stdio: ["ignore", log.fd, log.fd],
-      }
-    )
+    const vite = await startPreview(api, webPort)
     try {
       const locales = settings.locales
       for (const locale of locales) {
@@ -221,7 +243,6 @@ try {
       }
     } finally {
       await stop(vite)
-      await log.close()
     }
   }
   console.log(results.join("\n"))
@@ -229,4 +250,5 @@ try {
   if (browser) await browser.close()
   await compose(["logs", "--no-color", "api"], { log: join(output, "api.log") })
   await compose(["down", "--remove-orphans"])
+  await rm(previewDirectory, { recursive: true, force: true })
 }

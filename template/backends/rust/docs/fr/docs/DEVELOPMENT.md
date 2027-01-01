@@ -30,8 +30,10 @@ pnpm docker:build
 `pnpm check` vérifie format, Clippy, types, tests unitaires/auth, dérive OpenAPI,
 documentation, frontières et compilation. Les tests d'intégration possèdent leurs
 conteneurs SQLite/PostgreSQL/Mailpit ; le smoke test couvre le démarrage normal,
-les migrations répétées, la disponibilité et le redémarrage. Chromium et le SDK
-utilisent le vrai frontend, les migrations versionnées et la configuration Rust.
+les migrations répétées, la disponibilité et le redémarrage.
+`pnpm test:e2e` compile le frontend avec l’URL de l’API Rust isolée et le sert
+sur l’interface locale avec `vite preview`. Chromium et le SDK utilisent la même
+API avec ses migrations versionnées et sa configuration d’exécution.
 Les preuves restent dans `output/`. Aucun test ne lit un vrai fichier d'environnement
 ou utilise des identifiants SMTP/HIBP de production. HIBP reste hors ligne en dev/test,
 avec un serveur loopback pour tester son adaptateur HTTP.

@@ -30,9 +30,10 @@ pnpm docker:build
 `pnpm check` covers formatting, Clippy, type checking, unit/auth tests, contract
 drift, documentation, boundaries and builds. Integration tests use isolated
 SQLite/PostgreSQL/Mailpit fixtures; the runtime smoke test exercises the normal
-configuration path, explicit/repeated migrations, readiness and restart. Browser
-tests run the real frontend/SDK against a Rust API initialized with versioned
-migrations and runtime configuration. Artifacts go beneath `output/`.
+configuration path, explicit/repeated migrations, readiness and restart.
+`pnpm test:e2e` builds the frontend with the isolated Rust API's URL and serves
+it on loopback with `vite preview`. Chromium and the SDK use the same API with
+versioned migrations and runtime configuration. Artifacts go beneath `output/`.
 No test reads a real environment file or uses production SMTP/HIBP credentials.
 Development/tests stay offline for HIBP; its HTTP adapter uses a loopback fixture.
 
